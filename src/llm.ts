@@ -55,33 +55,61 @@ export function parseDecision(content: string): LLMDecision | null {
   }
 }
 
+export type WarnFn = (reason: string) => void;
+
+const defaultWarn: WarnFn = (reason) => {
+  console.warn(`[llm] falling back to local rules: ${reason}`);
+};
+
 export class OpenAICompatibleProvider implements ILLMProvider {
   readonly configured: boolean;
   readonly config: OpenAIConfig;
+  private readonly warn: WarnFn;
 
-  constructor(config: OpenAIConfig = configFromEnv()) {
+  constructor(config: OpenAIConfig = configFromEnv(), warn: WarnFn = defaultWarn) {
     this.config = config;
     this.configured = Boolean(config.apiKey);
+    this.warn = warn;
   }
 
   async decide(message: string): Promise<LLMDecision | null> {
     if (!this.configured) return null;
-    const res = await fetch(`${this.config.baseUrl}/chat/completions`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${this.config.apiKey}`,
-      },
-      body: JSON.stringify({
-        model: this.config.model,
-        temperature: 0,
-        messages: [{ role: "system", content: routingPrompt() }, { role: "user", content: message }],
-      }),
-    });
-    if (!res.ok) return null;
-    const data = (await res.json()) as { choices?: { message?: { content?: string } }[] };
-    const content = data.choices?.[0]?.message?.content;
-    if (!content) return null;
-    return parseDecision(content);
+    let res: Response;
+    try {
+      res = await fetch(`${this.config.baseUrl}/chat/completions`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${this.config.apiKey}`,
+        },
+        body: JSON.stringify({
+          model: this.config.model,
+          temperature: 0,
+          messages: [{ role: "system", content: routingPrompt() }, { role: "user", content: message }],
+        }),
+      });
+    } catch (err) {
+      const cause = err instanceof Error ? ((err.cause as { code?: string })?.code ?? err.message) : String(err);
+      this.warn(`request to ${this.config.baseUrl} failed (${cause})`);
+      return null;
+    }
+    if (!res.ok) {
+      const body = await res.text().catch(() => "");
+      this.warn(`model ${this.config.model} returned HTTP ${res.status} ${body.slice(0, 120)}`);
+      return null;
+    }
+    const data = (await res.json().catch(() => null)) as {
+      choices?: { message?: { content?: string } }[];
+    } | null;
+    const content = data?.choices?.[0]?.message?.content;
+    if (!content) {
+      this.warn(`model ${this.config.model} returned no content`);
+      return null;
+    }
+    const decision = parseDecision(content);
+    if (!decision) {
+      this.warn(`could not parse a tool decision from: ${content.slice(0, 120)}`);
+    }
+    return decision;
   }
 }
