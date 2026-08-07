@@ -12,8 +12,22 @@
       <h1>📚 AI 图书馆</h1>
       <p class="subtitle">AI 原生借阅 · 用对话管理书架</p>
     </header>
-    <section id="shelf" class="shelf" aria-label="书目录">
-      <p class="loading">正在加载书架…</p>
+    <section class="layout">
+      <div class="chat-panel">
+        <div id="chat-log" class="chat-log" aria-live="polite"></div>
+        <form id="chat-form" class="chat-form">
+          <input
+            id="chat-input"
+            type="text"
+            placeholder="试试「借百年孤独」或「还活着」…"
+            autocomplete="off"
+          />
+          <button type="submit">发送</button>
+        </form>
+      </div>
+      <section id="shelf" class="shelf" aria-label="书目录">
+        <p class="loading">正在加载书架…</p>
+      </section>
     </section>
   </main>
   <script src="/app.js"></script>

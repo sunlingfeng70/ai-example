@@ -74,3 +74,42 @@ export function seedIfEmpty(seeds: { title: string; author: string; description:
     insert.run(b.title, b.author, b.description, b.tags);
   }
 }
+
+export interface ToolResult {
+  ok: boolean;
+  message: string;
+  /** Set when the tool actually changed a book's state. */
+  changed?: boolean;
+  bookId?: number;
+}
+
+function findBookById(id: number): Book | undefined {
+  const row = db.prepare("SELECT * FROM books WHERE id = ?").get(id) as
+    | Parameters<typeof rowToBook>[0]
+    | undefined;
+  return row ? rowToBook(row) : undefined;
+}
+
+function transition(id: number, to: BookState): void {
+  db.prepare("UPDATE books SET state = ? WHERE id = ?").run(to, id);
+}
+
+export function borrowBook(id: number): ToolResult {
+  const book = findBookById(id);
+  if (!book) return { ok: false, message: "没有找到这本书。" };
+  if (book.state === "borrowed") {
+    return { ok: false, message: `《${book.title}》已经被借出了。` };
+  }
+  transition(id, "borrowed");
+  return { ok: true, changed: true, bookId: id, message: `已帮你借出《${book.title}》,记得按时归还。` };
+}
+
+export function returnBook(id: number): ToolResult {
+  const book = findBookById(id);
+  if (!book) return { ok: false, message: "没有找到这本书。" };
+  if (book.state === "available") {
+    return { ok: false, message: `《${book.title}》本来就在馆,不需要归还。` };
+  }
+  transition(id, "available");
+  return { ok: true, changed: true, bookId: id, message: `《${book.title}》已归还入库。` };
+}

@@ -10,7 +10,7 @@ This is the project's tracer bullet: it proves the whole AI-native loop (convers
 
 **Status:** ready-for-agent
 
-- [ ] A chat surface accepts natural-language borrow/return commands and performs the action
-- [ ] Book state machine is exactly `available` ⇄ `borrowed` (ADR-0002 — no reservation/overdue states)
-- [ ] State persists across restarts and is reflected in the shelf, with the change highlighted
-- [ ] A failed borrow (already borrowed / not found) is answered conversationally, never silently claimed
+- [x] A chat surface accepts natural-language borrow/return commands and performs the action
+- [x] Book state machine is exactly `available` ⇄ `borrowed` (ADR-0002 — no reservation/overdue states)
+- [x] State persists across restarts and is reflected in the shelf, with the change highlighted
+- [x] A failed borrow (already borrowed / not found) is answered conversationally, never silently claimed
