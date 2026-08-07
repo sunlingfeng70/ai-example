@@ -56,6 +56,18 @@ describe("handleChat", () => {
     const reply = handleChat("你好呀", makeBooks(), makeDeps());
     expect(reply.message.length).toBeGreaterThan(0);
   });
+
+  it("gives a clear prompt when the catalog is empty", () => {
+    const reply = handleChat("推荐讲认知的书", [], makeDeps());
+    expect(reply.message).toContain("空的");
+  });
+
+  it("asks to fill missing author and description when adding a book", () => {
+    const reply = handleChat("加一本《局外人》", makeBooks(), makeDeps());
+    expect(reply.message).toContain("缺作者");
+    const reply2 = handleChat("加一本《局外人》,作者加缪", makeBooks(), makeDeps());
+    expect(reply2.message).toContain("缺简介");
+  });
 });
 
 describe("resolveIntent", () => {

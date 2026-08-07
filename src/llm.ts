@@ -37,6 +37,24 @@ function routingPrompt(): string {
   ].join("\n");
 }
 
+function stripCodeFence(content: string): string {
+  const withoutFence = content.replace(/```(?:json)?\s*/gi, "").replace(/```/g, "").trim();
+  const start = withoutFence.indexOf("{");
+  const end = withoutFence.lastIndexOf("}");
+  return start >= 0 && end > start ? withoutFence.slice(start, end + 1) : content;
+}
+
+export function parseDecision(content: string): LLMDecision | null {
+  const candidate = stripCodeFence(content);
+  try {
+    const parsed = JSON.parse(candidate) as Partial<LLMDecision>;
+    if (parsed.tool && parsed.query) return { tool: parsed.tool, query: String(parsed.query) };
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export class OpenAICompatibleProvider implements ILLMProvider {
   readonly configured: boolean;
   readonly config: OpenAIConfig;
@@ -64,12 +82,6 @@ export class OpenAICompatibleProvider implements ILLMProvider {
     const data = (await res.json()) as { choices?: { message?: { content?: string } }[] };
     const content = data.choices?.[0]?.message?.content;
     if (!content) return null;
-    try {
-      const parsed = JSON.parse(content) as Partial<LLMDecision>;
-      if (parsed.tool && parsed.query) return { tool: parsed.tool, query: String(parsed.query) };
-      return null;
-    } catch {
-      return null;
-    }
+    return parseDecision(content);
   }
 }

@@ -10,7 +10,7 @@ async function loadShelf(highlightId) {
     const { books } = await res.json();
     renderShelf(books, highlightId);
   } catch (err) {
-    shelf.innerHTML = `<p class="loading">书架加载失败:${err.message}</p>`;
+    showError(shelf, err);
   }
 }
 
@@ -80,6 +80,10 @@ function escapeHtml(s) {
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
+}
+
+function showError(container, err) {
+  container.innerHTML = `<p class="loading">出错了:${escapeHtml(err.message)}</p>`;
 }
 
 loadShelf();

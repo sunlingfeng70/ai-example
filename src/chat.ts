@@ -79,6 +79,16 @@ function runAddTool(intent: Intent, deps: ChatDeps): ToolResult {
   if (!title) {
     return { ok: false, message: "想加哪本书?请告诉我书名,比如「加一本《局外人》」。" };
   }
+  const missing = [
+    !author.trim() && "作者",
+    !description.trim() && "简介",
+  ].filter(Boolean);
+  if (missing.length > 0) {
+    return {
+      ok: false,
+      message: `《${title}》还缺${missing.join("和")}。补全后再加一次,比如「加一本《局外人》,作者加缪,简介是讲荒诞主义的」,这样它更好被搜到。`,
+    };
+  }
   return deps.addBook({ title, author, description });
 }
 
@@ -98,6 +108,11 @@ export function executeIntent(
     return {
       message:
         "我还在学习中,目前能帮你借书、还书、加书和找书。试试「借百年孤独」「还百年孤独」「加一本《局外人》,作者加缪」或「推荐讲认知心理学的书」。",
+    };
+  }
+  if (intent.tool !== "add" && books.length === 0) {
+    return {
+      message: "书架现在是空的。你可以说「加一本《书名》,作者姓名」先把我第一本书放上去。",
     };
   }
   const result =
