@@ -1,0 +1,3 @@
+# AI-native architecture: conversational surface + pluggable tool layer
+
+The system is built so that natural-language conversation is the *only* primary operation surface — users borrow, return, and search by talking, not by filling forms. The lending logic is exposed as a set of **tools** (borrow / return / search), and a pluggable AI layer sits above them. In local-simulation mode, rules map intent to tools; when a real model key is configured, the same tools are invoked directly by the model. This keeps the business logic identical in both modes and makes the AI narrative the load-bearing design, not a bolt-on demo.

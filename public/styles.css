@@ -1,0 +1,61 @@
+:root {
+  --bg: #0f1220;
+  --panel: #1a1e33;
+  --text: #e8eaf2;
+  --muted: #9aa0b8;
+  --accent: #6c8cff;
+  --borrowed: #ff6b6b;
+  --available: #4ade80;
+  --border: #2a2f4a;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.page {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 32px 20px 64px;
+}
+
+.page-header h1 { margin: 0; font-size: 28px; }
+.subtitle { color: var(--muted); margin: 8px 0 24px; }
+
+.shelf {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 16px;
+}
+
+.book {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px;
+  transition: border-color 0.2s, transform 0.15s;
+}
+
+.book:hover { border-color: var(--accent); transform: translateY(-2px); }
+
+.book-title { font-size: 16px; font-weight: 600; margin: 0 0 4px; }
+.book-author { color: var(--muted); font-size: 13px; margin: 0 0 10px; }
+.book-desc { color: var(--text); font-size: 13px; line-height: 1.5; margin: 0 0 12px; }
+
+.book-state {
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+.book-state.available { background: rgba(74, 222, 128, 0.15); color: var(--available); }
+.book-state.borrowed { background: rgba(255, 107, 107, 0.15); color: var(--borrowed); }
+
+.loading { color: var(--muted); }

@@ -1,0 +1,3 @@
+# Seed catalog + manual additions, singlefile JSON locally, backed by state machine
+
+Book data ships as a seed catalog so semantic search and lending have content to operate on immediately, and supports manual additions so it isn't locked. Persistence is a single data store (SQLite by default) so the system survives restarts without server-side database setup; data volume is small and a single file is expected. The borrow state machine is deliberately minimal — `available` ⇄ `borrowed` — no reservation or overdue states, because the feature scope is simple lending and management only.
