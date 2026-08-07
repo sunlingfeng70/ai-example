@@ -8,6 +8,6 @@ A user asks the chat "推荐讲认知心理学的书" and gets books whose descr
 
 **Status:** ready-for-agent
 
-- [ ] A natural-language search query returns semantically relevant books (verified with at least one query whose match is in the description, not the title)
-- [ ] Retrieval is exposed through the same tool surface as borrow/return (ADR-0001)
-- [ ] With no model key configured, search still works via local fallback (no hard dependency)
+- [x] A natural-language search query returns semantically relevant books (verified with at least one query whose match is in the description/tags, not the title)
+- [x] Retrieval is exposed through the same tool surface as borrow/return (ADR-0001)
+- [x] With no model key configured, search still works via local fallback (no hard dependency)

@@ -27,6 +27,9 @@ app.post("/api/chat", (req, res) => {
   const books = listBooks().map((b) => ({
     id: b.id,
     title: b.title,
+    author: b.author,
+    description: b.description,
+    tags: b.tags,
     state: b.state,
   }));
   res.json({ reply: handleChat(message, books) });

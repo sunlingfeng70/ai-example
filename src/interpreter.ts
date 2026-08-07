@@ -1,4 +1,4 @@
-export type ToolName = "borrow" | "return";
+export type ToolName = "borrow" | "return" | "search";
 
 export interface Intent {
   tool: ToolName;
@@ -7,13 +7,35 @@ export interface Intent {
 
 const BORROW_MARKERS = ["借", "借出", "借一下", "借阅", "拿走", "帮我借"];
 const RETURN_MARKERS = ["还", "归还", "还书", "还掉", "退回"];
+const SEARCH_MARKERS = [
+  "推荐",
+  "搜索",
+  "找",
+  "查找",
+  "有没有",
+  "有什么",
+  "哪本",
+  "讲",
+];
 
 function hasAny(text: string, markers: string[]): boolean {
   return markers.some((m) => text.includes(m));
 }
 
-function stripMarkers(text: string): string {
-  return text
+/**
+ * Search queries keep their topic inside the marker ("讲认知", "推荐…的"),
+ * so we strip only the intent words, preserving the topic.
+ */
+function stripQuery(raw: string, markers: string[]): string {
+  let out = raw;
+  for (const m of markers) {
+    out = out.split(m).join(" ");
+  }
+  return out.replace(/\s+/g, " ").trim();
+}
+
+function stripBorrowReturn(raw: string): string {
+  return raw
     .replace(/[借阅归还掉退走帮我一下]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
@@ -22,10 +44,13 @@ function stripMarkers(text: string): string {
 export function parseIntent(raw: string): Intent | null {
   const text = raw.trim();
   if (hasAny(text, BORROW_MARKERS) && !hasAny(text, RETURN_MARKERS)) {
-    return { tool: "borrow", query: stripMarkers(text) };
+    return { tool: "borrow", query: stripBorrowReturn(text) };
   }
   if (hasAny(text, RETURN_MARKERS)) {
-    return { tool: "return", query: stripMarkers(text) };
+    return { tool: "return", query: stripBorrowReturn(text) };
+  }
+  if (hasAny(text, SEARCH_MARKERS)) {
+    return { tool: "search", query: stripQuery(text, SEARCH_MARKERS) };
   }
   return null;
 }
