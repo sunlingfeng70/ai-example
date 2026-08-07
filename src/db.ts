@@ -113,3 +113,12 @@ export function returnBook(id: number): ToolResult {
   transition(id, "available");
   return { ok: true, changed: true, bookId: id, message: `《${book.title}》已归还入库。` };
 }
+
+export function addBook(input: { title: string; author: string; description: string; tags?: string }): ToolResult {
+  if (!input.title.trim()) return { ok: false, message: "加书需要书名。" };
+  if (!input.author.trim()) return { ok: false, message: "加书需要作者。" };
+  const result = db
+    .prepare("INSERT INTO books (title, author, description, tags) VALUES (?, ?, ?, ?)")
+    .run(input.title.trim(), input.author.trim(), input.description.trim(), input.tags ?? "");
+  return { ok: true, changed: true, bookId: Number(result.lastInsertRowid), message: `已把《${input.title.trim()}》加入书架。` };
+}

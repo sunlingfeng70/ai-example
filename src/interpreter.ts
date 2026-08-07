@@ -1,4 +1,4 @@
-export type ToolName = "borrow" | "return" | "search";
+export type ToolName = "borrow" | "return" | "search" | "add";
 
 export interface Intent {
   tool: ToolName;
@@ -7,6 +7,7 @@ export interface Intent {
 
 const BORROW_MARKERS = ["借", "借出", "借一下", "借阅", "拿走", "帮我借"];
 const RETURN_MARKERS = ["还", "归还", "还书", "还掉", "退回"];
+const ADD_MARKERS = ["加一本书", "加一本", "添加图书", "添加书", "入库", "新增"];
 const SEARCH_MARKERS = [
   "推荐",
   "搜索",
@@ -34,9 +35,18 @@ function stripQuery(raw: string, markers: string[]): string {
   return out.replace(/\s+/g, " ").trim();
 }
 
+function stripAdd(raw: string): string {
+  let out = raw;
+  for (const m of ADD_MARKERS) {
+    out = out.split(m).join(" ");
+  }
+  return out.replace(/[\s,，]+/g, " ").trim();
+}
+
 function stripBorrowReturn(raw: string): string {
   return raw
     .replace(/[借阅归还掉退走帮我一下]/g, " ")
+    .replace(/[《》"「」『』]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -48,6 +58,9 @@ export function parseIntent(raw: string): Intent | null {
   }
   if (hasAny(text, RETURN_MARKERS)) {
     return { tool: "return", query: stripBorrowReturn(text) };
+  }
+  if (hasAny(text, ADD_MARKERS)) {
+    return { tool: "add", query: stripAdd(text) };
   }
   if (hasAny(text, SEARCH_MARKERS)) {
     return { tool: "search", query: stripQuery(text, SEARCH_MARKERS) };

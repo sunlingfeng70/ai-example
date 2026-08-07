@@ -1,6 +1,7 @@
-import { borrowBook, returnBook, type ToolResult } from "./db.js";
+import { addBook, borrowBook, returnBook, type ToolResult } from "./db.js";
 import { parseIntent, type Intent } from "./interpreter.js";
 import { keywordSearcher, type SearchableBook } from "./search.js";
+import type { ILLMProvider } from "./llm.js";
 
 export interface ChatReply {
   message: string;
@@ -13,6 +14,14 @@ interface LendableBook {
   title: string;
   state: "available" | "borrowed";
 }
+
+export interface ChatDeps {
+  addBook: (input: { title: string; author: string; description: string }) => ToolResult;
+  borrowBook: (id: number) => ToolResult;
+  returnBook: (id: number) => ToolResult;
+}
+
+const defaultDeps: ChatDeps = { addBook, borrowBook, returnBook };
 
 function extractTitle(raw: string): string {
   const unquoted = raw.replace(/[《》"「」『』]/g, "").trim();
@@ -27,7 +36,7 @@ function matchBookId(target: string, books: LendableBook[]): number | undefined 
   return partial?.id;
 }
 
-function runLendTool(intent: Intent, books: LendableBook[]): ToolResult {
+function runLendTool(intent: Intent, books: LendableBook[], deps: ChatDeps): ToolResult {
   const target = extractTitle(intent.query);
   if (!target) {
     const verb = intent.tool === "borrow" ? "借" : "还";
@@ -37,7 +46,7 @@ function runLendTool(intent: Intent, books: LendableBook[]): ToolResult {
   if (id === undefined) {
     return { ok: false, message: `书架上没有找到「${target}」这本书。` };
   }
-  return intent.tool === "borrow" ? borrowBook(id) : returnBook(id);
+  return intent.tool === "borrow" ? deps.borrowBook(id) : deps.returnBook(id);
 }
 
 function runSearchTool(intent: Intent, books: SearchableBook[]): ToolResult {
@@ -55,21 +64,69 @@ function runSearchTool(intent: Intent, books: SearchableBook[]): ToolResult {
   return { ok: true, message: `为你找到 ${hits.length} 本相关书籍:\n${list}` };
 }
 
-export function handleChat(raw: string, books: SearchableBook[]): ChatReply {
-  const intent = parseIntent(raw);
+function parseAddQuery(query: string): { title: string; author: string; description: string } {
+  const titleMatch = /《([^》]+)》/.exec(query);
+  const title = (titleMatch ? titleMatch[1] : query.split(/\s+/)[0] ?? "").trim();
+  const authorMatch = /作者\s*[：:]?\s*([^,，简介]+)/.exec(query);
+  const author = authorMatch ? authorMatch[1].trim() : "";
+  const descMatch = /简介\s*[：:]?\s*(?:是)?([^,，]+)/.exec(query);
+  const description = descMatch ? descMatch[1].trim() : "";
+  return { title, author, description };
+}
+
+function runAddTool(intent: Intent, deps: ChatDeps): ToolResult {
+  const { title, author, description } = parseAddQuery(intent.query);
+  if (!title) {
+    return { ok: false, message: "想加哪本书?请告诉我书名,比如「加一本《局外人》」。" };
+  }
+  return deps.addBook({ title, author, description });
+}
+
+export function resolveIntent(raw: string, llm?: ILLMProvider | null): Promise<Intent | null> {
+  if (llm?.configured) {
+    return llm.decide(raw).then((dec) => (dec ? dec : parseIntent(raw)));
+  }
+  return Promise.resolve(parseIntent(raw));
+}
+
+export function executeIntent(
+  intent: Intent | null,
+  books: SearchableBook[],
+  deps: ChatDeps = defaultDeps
+): ChatReply {
   if (!intent) {
     return {
       message:
-        "我还在学习中,目前能帮你借书、还书和找书。试试「借百年孤独」「还百年孤独」或「推荐讲认知心理学的书」。",
+        "我还在学习中,目前能帮你借书、还书、加书和找书。试试「借百年孤独」「还百年孤独」「加一本《局外人》,作者加缪」或「推荐讲认知心理学的书」。",
     };
   }
   const result =
     intent.tool === "search"
       ? runSearchTool(intent, books)
-      : runLendTool(intent, books);
+      : intent.tool === "add"
+        ? runAddTool(intent, deps)
+        : runLendTool(intent, books, deps);
   return {
     message: result.message,
     changed: result.changed,
     bookId: result.bookId,
   };
+}
+
+export function handleChat(
+  raw: string,
+  books: SearchableBook[],
+  deps: ChatDeps = defaultDeps
+): ChatReply {
+  return executeIntent(parseIntent(raw), books, deps);
+}
+
+export async function handleChatMessage(
+  raw: string,
+  books: SearchableBook[],
+  deps: ChatDeps = defaultDeps,
+  llm?: ILLMProvider | null
+): Promise<ChatReply> {
+  const intent = await resolveIntent(raw, llm);
+  return executeIntent(intent, books, deps);
 }
