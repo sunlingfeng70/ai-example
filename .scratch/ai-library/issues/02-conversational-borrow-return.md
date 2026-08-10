@@ -1,16 +1,16 @@
-# 02 — Conversational borrow/return (tracer bullet)
+# 02 — 对话式借还(曳光弹)
 
-**What to build:** the end-to-end behaviour this ticket makes work, from the user's perspective — not a layer-by-layer implementation list.
+**要做出什么:** 这张单子让哪一条端到端行为跑通,从用户视角描述——不是分层的实现清单。
 
-A user talks to the app: "borrow 百年孤独" and the book leaves the shelf and becomes unavailable to others; "return it" brings it back. Borrowing and returning happen purely through natural language in a chat surface — no forms, no buttons. Book state changes are highlighted in the shelf as they happen, and the state survives restarts.
+用户对应用说话:「借百年孤独」,这本书就离架、对他人变为不可借;说「还了」,它就回到架上。借和还完全通过聊天界面里的自然语言完成——没有表单,没有按钮。书的状态变更发生时在书架上高亮显示,并且状态在重启后依然保留。
 
-This is the project's tracer bullet: it proves the whole AI-native loop (conversational surface → tool layer → book state machine → persistent storage → UI highlight) works end to end.
+这是本项目的曳光弹:它验证整条 AI 原生链路(对话界面 → 工具层 → 图书状态机 → 持久化存储 → 界面高亮)端到端跑得通。
 
-**Blocked by:** 01 — Catalog bootstrap (needs a populated catalog to lend from).
+**Blocked by:** 01 — 书目初始化(需要一个有内容的书目才能借出)。
 
 **Status:** ready-for-agent
 
-- [x] A chat surface accepts natural-language borrow/return commands and performs the action
-- [x] Book state machine is exactly `available` ⇄ `borrowed` (ADR-0002 — no reservation/overdue states)
-- [x] State persists across restarts and is reflected in the shelf, with the change highlighted
-- [x] A failed borrow (already borrowed / not found) is answered conversationally, never silently claimed
+- [x] 聊天界面接受自然语言的借 / 还指令并真正执行动作
+- [x] 图书状态机严格只有 `available` ⇄ `borrowed`(ADR-0002 — 不做预约 / 逾期状态)
+- [x] 状态在重启后保留,并反映到书架上,变更处有高亮
+- [x] 借失败(已被借出 / 没找到)时以对话方式回应,绝不无声地假称成功

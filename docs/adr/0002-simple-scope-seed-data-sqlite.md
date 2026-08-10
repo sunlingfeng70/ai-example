@@ -1,3 +1,3 @@
-# Seed catalog + manual additions, singlefile JSON locally, backed by state machine
+# 种子书目 + 手动添加,本地单文件存储,以状态机为底
 
-Book data ships as a seed catalog so semantic search and lending have content to operate on immediately, and supports manual additions so it isn't locked. Persistence is a single data store (SQLite by default) so the system survives restarts without server-side database setup; data volume is small and a single file is expected. The borrow state machine is deliberately minimal — `available` ⇄ `borrowed` — no reservation or overdue states, because the feature scope is simple lending and management only.
+书目数据以种子书目的形式随项目发布,这样语义检索和借阅一上手就有内容可操作;同时支持手动添加,所以书目不会被锁死在种子数据上。持久化用单一数据存储(默认 SQLite),让系统重启后数据不丢,又不需要在服务端搭建数据库;数据量很小,预期就是一个单文件。借阅状态机刻意保持最小——只有 `available` ⇄ `borrowed`,不做预约、不做逾期——因为功能范围就只是简单的借阅与管理。

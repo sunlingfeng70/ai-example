@@ -1,13 +1,13 @@
-# 04 — Manual book additions
+# 04 — 手动添加图书
 
-**What to build:** the end-to-end behaviour this ticket makes work, from the user's perspective — not a layer-by-layer implementation list.
+**要做出什么:** 这张单子让哪一条端到端行为跑通,从用户视角描述——不是分层的实现清单。
 
-A user adds a book to the catalog by conversation: "加一本书《局外人》,作者加缪,简介是…" — the book appears on the shelf immediately and is then borrowable and searchable like the seeded books. The catalog is no longer locked to seed data (ADR-0002: seed + manual additions).
+用户通过对话往书目里加一本书:「加一本书《局外人》,作者加缪,简介是…」——这本书立刻出现在书架上,此后和种子书一样可借、可搜。书目不再被锁死在种子数据上(ADR-0002:种子 + 手动添加)。
 
-**Blocked by:** 02 — Conversational borrow/return (needs the chat surface and catalog write path).
+**Blocked by:** 02 — 对话式借还(需要聊天界面和书目写入通路)。
 
 **Status:** ready-for-agent
 
-- [ ] A conversational command adds a book to the catalog with title, author, and description
-- [ ] Newly added books are immediately visible on the shelf and available to borrow/search
-- [ ] Added books persist across restarts
+- [ ] 一条对话指令能把一本书连同书名、作者、简介加入书目
+- [ ] 新加的书立刻在书架上可见,并且可借、可搜
+- [ ] 新加的书在重启后保留

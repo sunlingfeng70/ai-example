@@ -1,13 +1,13 @@
-# 01 — Catalog bootstrap (seed data + shelf view)
+# 01 — 书目初始化(种子数据 + 书架视图)
 
-**What to build:** the end-to-end behaviour this ticket makes work, from the user's perspective — not a layer-by-layer implementation list.
+**要做出什么:** 这张单子让哪一条端到端行为跑通,从用户视角描述——不是分层的实现清单。
 
-When the user opens the app, they see a library catalog: a shelf of books (titles, authors, short descriptions) rendered in the UI. The catalog is pre-populated with a seed set of books so later tickets have content to search and lend, and persists across restarts.
+用户打开应用时,看到的是一个图书书目:界面上渲染出一书架的书(书名、作者、简短简介)。书目预先填充了一批种子书,好让后续单子有内容可搜、可借,并且重启后依然存在。
 
-**Blocked by:** None — can start immediately.
+**Blocked by:** 无 — 可以立即开始。
 
 **Status:** ready-for-agent
 
-- [ ] A shelf view renders a seed catalog of ~15–20 books with title, author, and description
-- [ ] Catalog data persists across app restarts (single-file store, SQLite per ADR-0002)
-- [ ] The term "Book" / "Catalog" follows the CONTEXT.md glossary (no "Item", no "Inventory")
+- [ ] 书架视图渲染出约 15–20 本种子书,每本带书名、作者、简介
+- [ ] 书目数据在应用重启后保留(单文件存储,按 ADR-0002 用 SQLite)
+- [ ] "Book" / "Catalog" 这两个词遵循 CONTEXT.md 术语表(不用 "Item",不用 "Inventory")

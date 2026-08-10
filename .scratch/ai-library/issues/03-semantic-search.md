@@ -1,13 +1,13 @@
-# 03 — Semantic search (meaning, not keywords)
+# 03 — 语义检索(按含义,而非关键词)
 
-**What to build:** the end-to-end behaviour this ticket makes work, from the user's perspective — not a layer-by-layer implementation list.
+**要做出什么:** 这张单子让哪一条端到端行为跑通,从用户视角描述——不是分层的实现清单。
 
-A user asks the chat "推荐讲认知心理学的书" and gets books whose descriptions are about cognitive psychology, even when the words don't literally appear in the title. Search works by meaning against the catalog, not by exact keyword match. The retrieval engine exposes a stable seam so a real embedding-based backend can be plugged in later (ADR-0001 pluggable AI layer); locally it degrades to fuzzy/tag matching so it runs with no external dependencies.
+用户在聊天里问「推荐讲认知心理学的书」,拿到的是简介确实在讲认知心理学的书,哪怕这些字面词并没出现在书名里。检索是按含义在书目上进行的,不是精确关键词匹配。检索引擎留出一个稳定的接缝,以便日后接入真正基于 embedding 的后端(ADR-0001 可插拔 AI 层);本地则退化为模糊 / 标签匹配,做到零外部依赖也能跑。
 
-**Blocked by:** 01 — Catalog bootstrap (needs the catalog to search over).
+**Blocked by:** 01 — 书目初始化(需要有书目可供检索)。
 
 **Status:** ready-for-agent
 
-- [x] A natural-language search query returns semantically relevant books (verified with at least one query whose match is in the description/tags, not the title)
-- [x] Retrieval is exposed through the same tool surface as borrow/return (ADR-0001)
-- [x] With no model key configured, search still works via local fallback (no hard dependency)
+- [x] 一条自然语言检索请求能返回语义相关的书(至少用一个命中点在简介 / 标签而非书名的查询验证过)
+- [x] 检索通过与借 / 还相同的工具界面暴露(ADR-0001)
+- [x] 未配置模型 key 时,检索仍能通过本地兜底工作(不产生硬依赖)

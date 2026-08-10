@@ -1,13 +1,13 @@
-# 05 — Pluggable AI layer (real model + polish)
+# 05 — 可插拔 AI 层(真实模型 + 收尾打磨)
 
-**What to build:** the end-to-end behaviour this ticket makes work, from the user's perspective — not a layer-by-layer implementation list.
+**要做出什么:** 这张单子让哪一条端到端行为跑通,从用户视角描述——不是分层的实现清单。
 
-With a model key configured, the same conversational surface is driven by a real LLM instead of local rules — the model decides which tool to invoke (borrow/return/search) from natural language, and search can use real embeddings. Without a key, the app degrades gracefully to the local simulation. This ticket also hardens the edges: empty states, clear error messages, and a final pass on the interface so the demo feels complete.
+配置了模型 key 后,同一个对话界面改由真实 LLM 驱动,而不是本地规则——由模型从自然语言中判断该调用哪个工具(借 / 还 / 搜),检索也可以用上真正的 embedding。没有 key 时,应用平滑降级回本地模拟。这张单子同时收紧各处边缘情况:空状态、清晰的错误信息,以及对界面的最后一遍打磨,让整个演示显得完整。
 
-**Blocked by:** 03 — Semantic search, and 04 — Manual book additions (the full tool set must exist before a real model drives it).
+**Blocked by:** 03 — 语义检索,以及 04 — 手动添加图书(完整的工具集必须先就位,真实模型才能驱动它们)。
 
 **Status:** ready-for-agent
 
-- [ ] With a model key configured, a real LLM routes natural language to the correct tools; without a key, local simulation takes over with no code change to the business layer (ADR-0001)
-- [ ] Empty catalog, failed borrow, and unrecognized queries each produce a clear conversational response
-- [ ] Final UI polish: borrow state highlight, readable shelf, consistent error handling
+- [ ] 配置了模型 key 时,真实 LLM 把自然语言路由到正确的工具;没有 key 时由本地模拟接管,业务层代码不作任何改动(ADR-0001)
+- [ ] 空书目、借书失败、无法识别的查询,各自都能得到一句清晰的对话式回应
+- [ ] 界面最终打磨:借阅状态高亮、书架易读、错误处理一致

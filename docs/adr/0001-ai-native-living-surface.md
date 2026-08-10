@@ -1,3 +1,3 @@
-# AI-native architecture: conversational surface + pluggable tool layer
+# AI 原生架构:对话界面 + 可插拔工具层
 
-The system is built so that natural-language conversation is the *only* primary operation surface — users borrow, return, and search by talking, not by filling forms. The lending logic is exposed as a set of **tools** (borrow / return / search), and a pluggable AI layer sits above them. In local-simulation mode, rules map intent to tools; when a real model key is configured, the same tools are invoked directly by the model. This keeps the business logic identical in both modes and makes the AI narrative the load-bearing design, not a bolt-on demo.
+系统的构建方式让自然语言对话成为*唯一*的主操作面——用户靠说话来借书、还书、搜书,而不是填表单。借阅逻辑以一组**工具**(借 / 还 / 搜)的形式暴露出来,其上是一个可插拔的 AI 层。本地模拟模式下,由规则把意图映射到工具;配置了真实模型 key 后,同一批工具直接由模型调用。这样一来业务逻辑在两种模式下完全一致,也让"AI"成为承重的设计本身,而不是外挂上去的演示。

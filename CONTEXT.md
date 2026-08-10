@@ -1,54 +1,69 @@
-# AI-Example Library
+# AI-Example 图书馆
 
-An AI-native book lending system. The system's primary operation surface is natural language — users borrow, search, and manage books by conversing with the system, not by filling forms. It demonstrates how AI capabilities (intent understanding, semantic search) replace the informational CRUD of a traditional management system.
+一个 AI 原生的图书借阅系统。系统的主操作面是自然语言——用户通过与系统对话来借书、找书、管理书架,而不是填写表单。它要展示的是:AI 能力(意图理解、语义检索)可以替代传统管理系统里那些以传递信息为目的的增删改查。
 
-## Language
+## 术语
 
-**Book**:
-An individual tally from the seed catalog that can be borrowed, searched, and returned. The atomic lendable unit.
-_Avoid_: Item, copy, title, record
+术语的英文名就是代码里的标识符,中文是它在对话和文档里的说法。两者指同一个概念,不要各写一套。
 
-**Bibliothèque (Catalog)**:
-The set of books the system knows about and can lend. Populated from seed data and expanded by manual additions.
-_Avoid_: Inventory, database, collection (unless specifically about a grouped subset)
+**Book(书)**:
+种子书目中可被借出、检索、归还的一条独立条目。借阅的最小单位。
+_不要用_:Item、copy、title、record(条目、副本、题名、记录)
 
-**Borrow**:
-The act of a user taking a book out. Puts a book into the `borrowed` state.
-_Avoid_: Checkout, lend, loan
+**Catalog(书目 / Bibliothèque)**:
+系统已知并可供借阅的全部书的集合。由种子数据初始化,并可通过手动添加扩充。
+_不要用_:Inventory、database、collection(库存、数据库、集合——除非确实在讲某个分组子集)
 
-**Return**:
-The act of a user giving a book back. Puts a book into the `available` state.
-_Avoid_: Check-in, give back
+**Borrow(借)**:
+用户把书借走这一动作。使书进入 `borrowed` 状态。
+_不要用_:Checkout、lend、loan(结账、出借、贷出)
 
-**Add**:
-The act of a user registering a new book into the catalog through conversation. Creates a fresh `available` book that is then borrowable and searchable like any seeded book. Requires title, author, and description.
-_Avoid_: Insert, create, import
+**Return(还)**:
+用户把书交回这一动作。使书进入 `available` 状态。
+_不要用_:Check-in、give back(签入、交回)
 
-**Borrowed**:
-Book state meaning currently held out and unavailable to others.
-_Avoid_: Out, taken, on loan
+**Add(加)**:
+用户通过对话把一本新书登记进书目这一动作。产生一本新的 `available` 状态的书,此后它和种子书一样可借、可搜。需要书名、作者、简介三者齐全。
+_不要用_:Insert、create、import(插入、创建、导入)
 
-**Available**:
-Book state meaning present in the catalog and free to be borrowed.
-_Avoid_: In stock, free, not borrowed
+**Borrowed(已借出)**:
+书的状态,表示当前被借走,其他人无法借阅。
+_不要用_:Out、taken、on loan(出借中、被拿走、在借)
 
-**Conversational Interaction**:
-The user's primary way of operating the system — issuing borrow/search/return/add commands in natural language through a chat surface.
-_Avoid_: Commands pushing buttons, form-based operation
+**Available(在馆)**:
+书的状态,表示在书目中且可被借阅。
+_不要用_:In stock、free、not borrowed(有货、空闲、未借出)
 
-**Semantic Search**:
-Finding books by meaning (semantic similarity) rather than literal keyword match.
-_Avoid_: Full-text search, keyword search
+**Conversational Interaction(对话式交互)**:
+用户操作系统的主要方式——在聊天界面里用自然语言下达借、还、加、找的指令。
+_不要用_:点按钮式的命令、表单式操作
 
-**Tool**:
-A discrete capability the AI layer can invoke — add a book, borrow a book, return a book, or search the catalog. The shared vocabulary between the conversational surface and the lending logic.
-**pluggable AI layer**:
-An abstraction above the tools: in local-simulation mode rules map intent to tools; with a real model key the same tools are called by the model. The book business logic doesn't change.
-_Avoid_: AI model, agent
+**Semantic Search(语义检索)**:
+按含义(语义相似度)找书,而不是按字面关键词匹配。
+_不要用_:Full-text search、keyword search(全文检索、关键词检索)
 
-## Rules
+**Tool(工具)**:
+AI 层可以调用的一个独立能力——加书、借书、还书、搜书。它是对话界面与借阅逻辑之间的共同词汇。
 
-- **Borrow / Return** always end in a state change (`available` ⇄ `borrowed`); a conversation never silently claims to act.
-- **Book state changes are highlighted** in the interface when the AI performs them.
-- **Search always returns books** — empty result is allowed, but the surface never crashes.
-- Glossary is the single source of truth for naming in issues, specs, and code. Don't drift to synonyms marked `_Avoid_`.
+**Agent(智能体)**:
+可插拔 AI 层中负责某一职责子集的一个独立决策单元。它把用户意图路由到工具、执行工具,并用自己的口吻生成回复。系统里有三个:借阅智能体、参考咨询智能体与图书管理员智能体。
+_不要用_:AI model、chatbot(把整个系统当作一个智能体)
+
+**Circulation Agent(借阅智能体)**:
+负责所有**状态变更**(借、还)的智能体。它只关心书是否可借、把书的状态翻转,口吻像借阅台工作人员——简短、干练。它只拿精简书架(书名 + 状态),不关心简介。
+_不要用_:Lender、Loan agent(出借人、贷款智能体)
+
+**Reference Agent(参考咨询智能体)**:
+负责**检索与推荐**(找书)的智能体。它拿完整书目(含简介与标签,因为搜索打分要用到),口吻像参考咨询台馆员——亲切、精炼,直接给出结果和简短点评。它可以承接"找一本 X 的书"以及找完之后的续接需求。
+_不要用_:Searcher、Search agent(检索器、搜索智能体——Search 仍是工具名,但智能体叫 Reference)
+
+**Librarian Agent(图书管理员智能体)**:
+负责**书目维护**(加书)以及其余一切对话(兜底)的智能体。它能看到完整书目,口吻像图书管理员——亲切、详尽。标题、作者、简介齐全才允许入库。
+_不要用_:Catalog agent、curator(书目智能体、策展人)
+
+## 规则
+
+- **借 / 还** 必然以一次状态变更告终(`available` ⇄ `borrowed`);对话绝不能在没有真正执行的情况下声称自己做了。
+- AI 执行状态变更时,**界面上要高亮这次变更**。
+- **搜索总要有回应**——结果为空是允许的,但界面绝不能崩。
+- 术语表是命名的唯一依据,涵盖 issue、spec 和代码。不要漂移到标了 _不要用_ 的同义词上。
