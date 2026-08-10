@@ -4,3 +4,4 @@ data/library.db
 data/library.db-journal
 *.log
 .DS_Store
+llm.config.json
