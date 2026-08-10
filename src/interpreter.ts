@@ -51,16 +51,41 @@ function stripBorrowReturn(raw: string): string {
     .trim();
 }
 
+function firstMarkerAt(text: string, markers: string[]): { marker: string; index: number } | null {
+  let best: { marker: string; index: number } | null = null;
+  for (const m of markers) {
+    const i = text.indexOf(m);
+    if (i >= 0 && (best === null || i < best.index)) best = { marker: m, index: i };
+  }
+  return best;
+}
+
+export interface FindThenLend {
+  find: string;
+  lend: "borrow" | "return";
+}
+
+export function detectFindThenLend(raw: string): FindThenLend | null {
+  const text = raw.trim();
+  const find = firstMarkerAt(text, SEARCH_MARKERS);
+  const lend = firstMarkerAt(text, [...BORROW_MARKERS, ...RETURN_MARKERS]);
+  if (!find || !lend || lend.index <= find.index + 1) return null;
+  return {
+    find: text.slice(find.index + find.marker.length, lend.index).trim(),
+    lend: RETURN_MARKERS.some((m) => m === lend.marker) ? "return" : "borrow",
+  };
+}
+
 export function parseIntent(raw: string): Intent | null {
   const text = raw.trim();
-  if (hasAny(text, BORROW_MARKERS) && !hasAny(text, RETURN_MARKERS)) {
-    return { tool: "borrow", query: stripBorrowReturn(text) };
+  if (hasAny(text, ADD_MARKERS)) {
+    return { tool: "add", query: stripAdd(text) };
   }
   if (hasAny(text, RETURN_MARKERS)) {
     return { tool: "return", query: stripBorrowReturn(text) };
   }
-  if (hasAny(text, ADD_MARKERS)) {
-    return { tool: "add", query: stripAdd(text) };
+  if (hasAny(text, BORROW_MARKERS) && !hasAny(text, RETURN_MARKERS)) {
+    return { tool: "borrow", query: stripBorrowReturn(text) };
   }
   if (hasAny(text, SEARCH_MARKERS)) {
     return { tool: "search", query: stripQuery(text, SEARCH_MARKERS) };

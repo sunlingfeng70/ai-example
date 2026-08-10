@@ -29,20 +29,20 @@ describe("LLM decision parsing", () => {
   });
 });
 
+function makeProvider() {
+  const warnings: string[] = [];
+  const provider = new OpenAICompatibleProvider(
+    { apiKey: "test-key", baseUrl: "https://example.test/v1", model: "test-model" },
+    (reason) => warnings.push(reason)
+  );
+  return { provider, warnings };
+}
+
 describe("OpenAICompatibleProvider fallback visibility", () => {
   const realFetch = globalThis.fetch;
   afterEach(() => {
     globalThis.fetch = realFetch;
   });
-
-  function makeProvider() {
-    const warnings: string[] = [];
-    const provider = new OpenAICompatibleProvider(
-      { apiKey: "test-key", baseUrl: "https://example.test/v1", model: "test-model" },
-      (reason) => warnings.push(reason)
-    );
-    return { provider, warnings };
-  }
 
   it("stays silent and skips the call when no key is configured", async () => {
     const warnings: string[] = [];
@@ -92,5 +92,92 @@ describe("OpenAICompatibleProvider fallback visibility", () => {
     );
     expect(await provider.decide("借百年孤独")).toEqual({ tool: "borrow", query: "百年孤独" });
     expect(warnings).toEqual([]);
+  });
+});
+
+describe("OpenAICompatibleProvider reply generation", () => {
+  const realFetch = globalThis.fetch;
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+  });
+
+  const input = {
+    message: "有一本讲认知心理学的书吗",
+    intent: { tool: "search" as const, query: "认知心理学" },
+    result: { message: "为你找到 3 本相关书籍", changed: false },
+    agent: "reference" as const,
+    books: [
+      { id: 1, title: "思考,快与慢", author: "丹尼尔·卡尼曼", description: "d", tags: "d", state: "available" as const },
+    ],
+  };
+
+  it("returns the generated reply text on success", async () => {
+    const { provider, warnings } = makeProvider();
+    globalThis.fetch = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({ choices: [{ message: { content: "当然有,书架上的《思考,快与慢》就很合适。" } }] }),
+          { status: 200 }
+        )
+    );
+    expect(await provider.reply(input)).toBe("当然有,书架上的《思考,快与慢》就很合适。");
+    expect(warnings).toEqual([]);
+  });
+
+  it("returns null on a non-OK status", async () => {
+    const { provider, warnings } = makeProvider();
+    globalThis.fetch = vi.fn(async () => new Response("error", { status: 500 }));
+    expect(await provider.reply(input)).toBeNull();
+    expect(warnings[0]).toContain("HTTP 500");
+  });
+
+  it("returns null when the model reply is empty or whitespace only", async () => {
+    const { provider, warnings } = makeProvider();
+    globalThis.fetch = vi.fn(
+      async () => new Response(JSON.stringify({ choices: [{ message: { content: "   " } }] }), { status: 200 })
+    );
+    expect(await provider.reply(input)).toBeNull();
+    expect(warnings[0]).toContain("empty reply");
+  });
+
+  it("stays silent when no key is configured", async () => {
+    const warnings: string[] = [];
+    const provider = new OpenAICompatibleProvider({ baseUrl: "x", model: "y" }, (r) => warnings.push(r));
+    expect(await provider.reply(input)).toBeNull();
+    expect(warnings).toEqual([]);
+  });
+
+  it("uses the circulation agent's voice for borrow/return", async () => {
+    const { provider, warnings } = makeProvider();
+    let sentBody: { messages: { role: string; content: string }[] } | undefined;
+    globalThis.fetch = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      sentBody = JSON.parse(String(init?.body));
+      return new Response(
+        JSON.stringify({ choices: [{ message: { content: "好,已帮你借出。" } }] }),
+        { status: 200 }
+      );
+    });
+    const circulationInput = { ...input, agent: "circulation" as const, intent: { tool: "borrow" as const, query: "百年孤独" } };
+    await provider.reply(circulationInput);
+    expect(warnings).toEqual([]);
+    const system = sentBody?.messages.find((m) => m.role === "system")?.content ?? "";
+    expect(system).toContain("借阅台");
+    expect(system).not.toContain("参考咨询台");
+  });
+
+  it("uses the reference agent's voice for search", async () => {
+    const { provider } = makeProvider();
+    let sentBody: { messages: { role: string; content: string }[] } | undefined;
+    globalThis.fetch = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      sentBody = JSON.parse(String(init?.body));
+      return new Response(
+        JSON.stringify({ choices: [{ message: { content: "有的。" } }] }),
+        { status: 200 }
+      );
+    });
+    await provider.reply(input);
+    const system = sentBody?.messages.find((m) => m.role === "system")?.content ?? "";
+    expect(system).toContain("参考咨询台");
+    expect(system).not.toContain("借阅台");
   });
 });

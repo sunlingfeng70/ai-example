@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { handleChat, resolveIntent, type ChatDeps } from "./chat.js";
+import { handleChat, handleChatMessage, resolveIntent, type ChatDeps } from "./chat.js";
 import type { BookState } from "./db.js";
-import type { ILLMProvider } from "./llm.js";
+import type { ILLMProvider, LLMReplyInput } from "./llm.js";
 
 function makeBooks() {
   return [
@@ -72,7 +72,7 @@ describe("handleChat", () => {
 
 describe("resolveIntent", () => {
   it("falls back to local parsing when the LLM provider is not configured", async () => {
-    const provider: ILLMProvider = { configured: false, decide: async () => null };
+    const provider: ILLMProvider = { configured: false, decide: async () => null, reply: async () => null };
     const intent = await resolveIntent("借百年孤独", provider);
     expect(intent).toEqual({ tool: "borrow", query: "百年孤独" });
   });
@@ -81,8 +81,81 @@ describe("resolveIntent", () => {
     const provider: ILLMProvider = {
       configured: true,
       decide: async () => ({ tool: "search", query: "宇宙科幻" }),
+      reply: async () => null,
     };
     const intent = await resolveIntent("帮我看看外太空的故事", provider);
     expect(intent).toEqual({ tool: "search", query: "宇宙科幻" });
+  });
+});
+
+describe("handleChatMessage", () => {
+  it("replaces the local reply with the LLM-generated one when configured", async () => {
+    const provider: ILLMProvider = {
+      configured: true,
+      decide: async () => ({ tool: "borrow", query: "百年孤独" }),
+      reply: async () => "好的,《百年孤独》已经帮你借好啦,记得及时归还!",
+    };
+    const reply = await handleChatMessage("借百年孤独", makeBooks(), makeDeps(), provider);
+    expect(reply.message).toBe("好的,《百年孤独》已经帮你借好啦,记得及时归还!");
+    expect(reply.changed).toBe(true);
+    expect(reply.bookId).toBe(1);
+  });
+
+  it("keeps the local reply when the LLM fails to generate one", async () => {
+    const provider: ILLMProvider = {
+      configured: true,
+      decide: async () => ({ tool: "borrow", query: "百年孤独" }),
+      reply: async () => null,
+    };
+    const reply = await handleChatMessage("借百年孤独", makeBooks(), makeDeps(), provider);
+    expect(reply.message).toContain("借出");
+    expect(reply.changed).toBe(true);
+  });
+
+  it("runs find-then-borrow as one sequenced action", async () => {
+    const books = makeBooks();
+    const reply = await handleChatMessage("帮我找一本讲小说百年孤独的书,然后借了它", books, makeDeps());
+    expect(reply.changed).toBe(true);
+    expect(reply.bookId).toBe(1);
+  });
+
+  it("does not lend when the find step yields no hits", async () => {
+    const reply = await handleChatMessage("帮我找一本讲量子力学的书,然后借了它", makeBooks(), makeDeps());
+    expect(reply.changed).toBeUndefined();
+    expect(reply.message).toContain("没找到");
+  });
+
+  it("feeds circulation only title+state context to the LLM", async () => {
+    let capturedInput: LLMReplyInput | undefined;
+    const provider: ILLMProvider = {
+      configured: true,
+      decide: async () => ({ tool: "borrow", query: "百年孤独" }),
+      reply: async (input) => {
+        capturedInput = input;
+        return null;
+      },
+    };
+    await handleChatMessage("借百年孤独", makeBooks(), makeDeps(), provider);
+    expect(capturedInput?.agent).toBe("circulation");
+    for (const b of capturedInput?.books ?? []) {
+      expect(b).toHaveProperty("title");
+      expect(b).not.toHaveProperty("description");
+      expect(b).not.toHaveProperty("tags");
+    }
+  });
+
+  it("routes add to the librarian agent with full context", async () => {
+    let capturedInput: LLMReplyInput | undefined;
+    const provider: ILLMProvider = {
+      configured: true,
+      decide: async () => ({ tool: "add", query: "《局外人》,作者加缪,简介讲荒诞" }),
+      reply: async (input) => {
+        capturedInput = input;
+        return null;
+      },
+    };
+    await handleChatMessage("加一本《局外人》", makeBooks(), makeDeps(), provider);
+    expect(capturedInput?.agent).toBe("librarian");
+    expect(capturedInput?.books[0]).toHaveProperty("description");
   });
 });

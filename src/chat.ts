@@ -1,6 +1,7 @@
 import { addBook, borrowBook, returnBook, type ToolResult } from "./db.js";
-import { parseIntent, type Intent } from "./interpreter.js";
+import { parseIntent, detectFindThenLend, type Intent } from "./interpreter.js";
 import { keywordSearcher, type SearchableBook } from "./search.js";
+import { agentForTool, trimContext, trimToCirculationView, type AgentName } from "./agents.js";
 import type { ILLMProvider } from "./llm.js";
 
 export interface ChatReply {
@@ -36,13 +37,14 @@ function matchBookId(target: string, books: LendableBook[]): number | undefined 
   return partial?.id;
 }
 
-function runLendTool(intent: Intent, books: LendableBook[], deps: ChatDeps): ToolResult {
+function runLendTool(intent: Intent, books: SearchableBook[], deps: ChatDeps): ToolResult {
   const target = extractTitle(intent.query);
   if (!target) {
     const verb = intent.tool === "borrow" ? "借" : "还";
     return { ok: false, message: `想${verb}哪本书呢?请告诉我书名。` };
   }
-  const id = matchBookId(target, books);
+  // Circulation only sees title + state; clarify instead of guessing from full context.
+  const id = matchBookId(target, trimToCirculationView(books));
   if (id === undefined) {
     return { ok: false, message: `书架上没有找到「${target}」这本书。` };
   }
@@ -99,6 +101,10 @@ export function resolveIntent(raw: string, llm?: ILLMProvider | null): Promise<I
   return Promise.resolve(parseIntent(raw));
 }
 
+function agentForIntent(intent: Intent | null): AgentName {
+  return agentForTool(intent?.tool ?? null);
+}
+
 export function executeIntent(
   intent: Intent | null,
   books: SearchableBook[],
@@ -107,7 +113,7 @@ export function executeIntent(
   if (!intent) {
     return {
       message:
-        "我还在学习中,目前能帮你借书、还书、加书和找书。试试「借百年孤独」「还百年孤独」「加一本《局外人》,作者加缪」或「推荐讲认知心理学的书」。",
+        "我还在学习中,目前能帮你借书、还书、找书和加书。试试「借百年孤独」「还百年孤独」「推荐讲认知心理学的书」或「加一本《局外人》,作者加缪」,也可以直接找我闲聊。",
     };
   }
   if (intent.tool !== "add" && books.length === 0) {
@@ -121,6 +127,23 @@ export function executeIntent(
       : intent.tool === "add"
         ? runAddTool(intent, deps)
         : runLendTool(intent, books, deps);
+  return {
+    message: result.message,
+    changed: result.changed,
+    bookId: result.bookId,
+  };
+}
+
+function runFindThenLend(raw: string, books: SearchableBook[], deps: ChatDeps): ChatReply | null {
+  const seq = detectFindThenLend(raw);
+  if (!seq) return null;
+  const hits = keywordSearcher.search(seq.find, books);
+  if (hits.length === 0) {
+    return { message: `没找到和「${seq.find}」相关的书,暂时没法帮你${seq.lend === "borrow" ? "借" : "还"}。` };
+  }
+  const book = hits[0];
+  const result =
+    seq.lend === "borrow" ? deps.borrowBook(book.id) : deps.returnBook(book.id);
   return {
     message: result.message,
     changed: result.changed,
@@ -142,6 +165,35 @@ export async function handleChatMessage(
   deps: ChatDeps = defaultDeps,
   llm?: ILLMProvider | null
 ): Promise<ChatReply> {
+  const sequenced = runFindThenLend(raw, books, deps);
+  if (sequenced) {
+    const intent: Intent = { tool: "borrow", query: "" };
+    if (llm?.configured) {
+      const generated = await llm.reply({
+        message: raw,
+        intent,
+        result: { message: sequenced.message, changed: sequenced.changed },
+        books: trimContext("circulation", books),
+        agent: "circulation",
+      });
+      if (generated) return { ...sequenced, message: generated };
+    }
+    return sequenced;
+  }
   const intent = await resolveIntent(raw, llm);
-  return executeIntent(intent, books, deps);
+  const agent = agentForIntent(intent);
+  const local = executeIntent(intent, books, deps);
+  if (llm?.configured) {
+    const generated = await llm.reply({
+      message: raw,
+      intent,
+      result: local,
+      books: trimContext(agent, books),
+      agent,
+    });
+    if (generated) {
+      return { ...local, message: generated };
+    }
+  }
+  return local;
 }
