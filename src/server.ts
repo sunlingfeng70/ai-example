@@ -6,6 +6,8 @@ import { seedCatalog } from "./catalog.js";
 import { handleChatMessage } from "./chat.js";
 import { OpenAICompatibleProvider } from "./llm.js";
 import { recordLLMLog, listLLMLogs } from "./llm-log.js";
+import { runTool } from "./tools.js";
+import { borrowBook, returnBook, addBook } from "./db.js";
 
 seedIfEmpty(seedCatalog);
 
@@ -35,6 +37,22 @@ app.get("/api/llm-logs", (req, res) => {
   const rawLimit = Number(req.query.limit);
   const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(Math.floor(rawLimit), 200) : 50;
   res.json({ logs: listLLMLogs(limit) });
+});
+
+/**
+ * Tool surface for external agents (Paperclip). Unauthenticated and bound to the
+ * same host as the rest of the demo — anyone who can reach the port can change
+ * the shelf, same caveat as `/api/chat`. Keep it on loopback.
+ */
+app.post("/api/tools/:tool", (req, res) => {
+  const body = typeof req.body === "object" && req.body !== null ? req.body : {};
+  const outcome = runTool({ ...body, tool: req.params.tool }, {
+    listBooks,
+    borrowBook,
+    returnBook,
+    addBook,
+  });
+  res.status(outcome.ok ? 200 : 400).json(outcome);
 });
 
 app.post("/api/chat", async (req, res) => {
