@@ -8,6 +8,10 @@ export interface ChatReply {
   message: string;
   changed?: boolean;
   bookId?: number;
+  /** The intent this message was routed to; populated for logging (ADR-0005). */
+  intent?: Intent | null;
+  /** The agent that handled it; populated for logging (ADR-0005). */
+  agent?: AgentName;
 }
 
 interface LendableBook {
@@ -110,15 +114,20 @@ export function executeIntent(
   books: SearchableBook[],
   deps: ChatDeps = defaultDeps
 ): ChatReply {
+  const agent = agentForIntent(intent);
   if (!intent) {
     return {
       message:
         "我还在学习中,目前能帮你借书、还书、找书和加书。试试「借百年孤独」「还百年孤独」「推荐讲认知心理学的书」或「加一本《局外人》,作者加缪」,也可以直接找我闲聊。",
+      intent: null,
+      agent,
     };
   }
   if (intent.tool !== "add" && books.length === 0) {
     return {
       message: "书架现在是空的。你可以说「加一本《书名》,作者姓名」先把我第一本书放上去。",
+      intent,
+      agent,
     };
   }
   const result =
@@ -131,15 +140,18 @@ export function executeIntent(
     message: result.message,
     changed: result.changed,
     bookId: result.bookId,
+    intent,
+    agent,
   };
 }
 
 function runFindThenLend(raw: string, books: SearchableBook[], deps: ChatDeps): ChatReply | null {
   const seq = detectFindThenLend(raw);
   if (!seq) return null;
+  const intent: Intent = { tool: seq.lend, query: seq.find };
   const hits = keywordSearcher.search(seq.find, books);
   if (hits.length === 0) {
-    return { message: `没找到和「${seq.find}」相关的书,暂时没法帮你${seq.lend === "borrow" ? "借" : "还"}。` };
+    return { message: `没找到和「${seq.find}」相关的书,暂时没法帮你${seq.lend === "borrow" ? "借" : "还"}。`, intent, agent: "circulation" };
   }
   const book = hits[0];
   const result =
@@ -148,6 +160,8 @@ function runFindThenLend(raw: string, books: SearchableBook[], deps: ChatDeps): 
     message: result.message,
     changed: result.changed,
     bookId: result.bookId,
+    intent,
+    agent: "circulation",
   };
 }
 
@@ -167,14 +181,14 @@ export async function handleChatMessage(
 ): Promise<ChatReply> {
   const sequenced = runFindThenLend(raw, books, deps);
   if (sequenced) {
-    const intent: Intent = { tool: "borrow", query: "" };
+    const agent: AgentName = "circulation";
     if (llm?.configured) {
       const generated = await llm.reply({
         message: raw,
-        intent,
+        intent: sequenced.intent ?? { tool: "borrow", query: "" },
         result: { message: sequenced.message, changed: sequenced.changed },
-        books: trimContext("circulation", books),
-        agent: "circulation",
+        books: trimContext(agent, books),
+        agent,
       });
       if (generated) return { ...sequenced, message: generated };
     }

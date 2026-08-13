@@ -5,6 +5,7 @@ import { listBooks, seedIfEmpty } from "./db.js";
 import { seedCatalog } from "./catalog.js";
 import { handleChatMessage } from "./chat.js";
 import { OpenAICompatibleProvider } from "./llm.js";
+import { recordLLMLog, listLLMLogs } from "./llm-log.js";
 
 seedIfEmpty(seedCatalog);
 
@@ -24,6 +25,18 @@ app.get("/api/status", (_req, res) => {
   res.json({ llmConfigured: llm.configured });
 });
 
+app.get("/api/llm-logs", (req, res) => {
+  const rawId = Number(req.query.id);
+  if (Number.isFinite(rawId) && rawId > 0) {
+    const match = listLLMLogs(200).find((row) => row.id === rawId);
+    res.json({ log: match ?? null });
+    return;
+  }
+  const rawLimit = Number(req.query.limit);
+  const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(Math.floor(rawLimit), 200) : 50;
+  res.json({ logs: listLLMLogs(limit) });
+});
+
 app.post("/api/chat", async (req, res) => {
   const message = typeof req.body?.message === "string" ? req.body.message : "";
   if (!message.trim()) {
@@ -38,7 +51,17 @@ app.post("/api/chat", async (req, res) => {
     tags: b.tags,
     state: b.state,
   }));
-  res.json({ reply: await handleChatMessage(message, books, undefined, llm) });
+  const provider = llm.configured ? new OpenAICompatibleProvider(llm.config) : llm;
+  const reply = await handleChatMessage(message, books, undefined, provider);
+  const logId = recordLLMLog({
+    message,
+    agent: reply.agent ?? "librarian",
+    intent: reply.intent ?? null,
+    result: { message: reply.message, changed: reply.changed, bookId: reply.bookId },
+    provider: provider.configured ? "openai" : "local",
+    interactions: provider.interactions,
+  });
+  res.json({ reply: { ...reply, logId } });
 });
 
 app.listen(port, () => {

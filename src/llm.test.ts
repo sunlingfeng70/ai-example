@@ -181,3 +181,68 @@ describe("OpenAICompatibleProvider reply generation", () => {
     expect(system).not.toContain("借阅台");
   });
 });
+
+describe("OpenAICompatibleProvider interaction logging", () => {
+  const realFetch = globalThis.fetch;
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+  });
+
+  it("records the decide round-trip with prompt, raw output, and phase", async () => {
+    const { provider, warnings } = makeProvider();
+    globalThis.fetch = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({ choices: [{ message: { content: '{"tool":"borrow","query":"百年孤独"}' } }] }),
+          { status: 200 }
+        )
+    );
+    await provider.decide("借百年孤独");
+    expect(warnings).toEqual([]);
+    expect(provider.interactions).toHaveLength(1);
+    const [interaction] = provider.interactions;
+    expect(interaction.phase).toBe("decide");
+    expect(interaction.provider).toBe("openai");
+    expect(interaction.userMessage).toBe("借百年孤独");
+    expect(interaction.systemPrompt).toContain("意图解析器");
+    expect(interaction.rawOutput).toBe('{"tool":"borrow","query":"百年孤独"}');
+    expect(interaction.ok).toBe(true);
+    expect(interaction.durationMs).toBeGreaterThanOrEqual(0);
+  });
+
+  it("records a failed round-trip as not ok with null raw output", async () => {
+    const { provider, warnings } = makeProvider();
+    globalThis.fetch = vi.fn(async () => new Response("error", { status: 500 }));
+    expect(await provider.decide("借百年孤独")).toBeNull();
+    expect(warnings[0]).toContain("HTTP 500");
+    expect(provider.interactions).toHaveLength(1);
+    expect(provider.interactions[0].ok).toBe(false);
+    expect(provider.interactions[0].rawOutput).toBeNull();
+  });
+
+  it("collects decide and reply interactions in call order", async () => {
+    const { provider } = makeProvider();
+    globalThis.fetch = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({ choices: [{ message: { content: "已借出。" } }] }),
+          { status: 200 }
+        )
+    );
+    await provider.decide("借百年孤独");
+    await provider.reply({
+      message: "借百年孤独",
+      intent: { tool: "borrow", query: "百年孤独" },
+      result: { message: "已借出。" },
+      books: [],
+      agent: "circulation",
+    });
+    expect(provider.interactions.map((i) => i.phase)).toEqual(["decide", "reply"]);
+  });
+
+  it("records nothing when no key is configured", async () => {
+    const provider = new OpenAICompatibleProvider({ baseUrl: "x", model: "y" });
+    expect(await provider.decide("借书")).toBeNull();
+    expect(provider.interactions).toEqual([]);
+  });
+});

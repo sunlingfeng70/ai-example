@@ -1,6 +1,7 @@
 import type { ToolName } from "./interpreter.js";
 import type { SearchableBook } from "./search.js";
 import { agentVoice, type AgentName, type CirculationBook } from "./agents.js";
+import type { LLMInteraction } from "./llm-log.js";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -64,6 +65,7 @@ function routingPrompt(): string {
     "- 用户要登记/录入一本新书,且说出书名(常含「加一本书」「新增」「添加」「入库」)→ tool=add,query 填书名",
     "- 用户要借走某本已有的书 → tool=borrow,query 填书名",
     "- 用户要归还某本借出的书 → tool=return,query 填书名",
+    "- 用户只是询问某书能否借、是否在馆、还有没有(如「X 可以借吗」「X 在馆吗」)→ tool=search,query 填书名,**绝不执行 borrow/return**",
     "- 其余请求(找书、推荐、询问书架)→ tool=search,query 填用户的查找意图",
     "query 保留用户的原始表达,不缩写、不加评论。",
   ].join("\n");
@@ -108,6 +110,8 @@ const defaultWarn: WarnFn = (reason) => {
 export class OpenAICompatibleProvider implements ILLMProvider {
   readonly configured: boolean;
   readonly config: OpenAIConfig;
+  /** Every model round-trip this provider performed, in call order (ADR-0005). */
+  readonly interactions: LLMInteraction[] = [];
   private readonly warn: WarnFn;
 
   constructor(config: OpenAIConfig = configFromEnv(), warn: WarnFn = defaultWarn) {
@@ -116,8 +120,24 @@ export class OpenAICompatibleProvider implements ILLMProvider {
     this.warn = warn;
   }
 
-  private async complete(systemPrompt: string, userMessage: string): Promise<string | null> {
+  private async complete(
+    systemPrompt: string,
+    userMessage: string,
+    phase: "decide" | "reply"
+  ): Promise<string | null> {
     if (!this.configured) return null;
+    const startedAt = performance.now();
+    const record = (rawOutput: string | null, ok: boolean): void => {
+      this.interactions.push({
+        phase,
+        provider: "openai",
+        systemPrompt,
+        userMessage,
+        rawOutput,
+        ok,
+        durationMs: Math.round(performance.now() - startedAt),
+      });
+    };
     let res: Response;
     try {
       res = await fetch(`${this.config.baseUrl}/chat/completions`, {
@@ -138,11 +158,13 @@ export class OpenAICompatibleProvider implements ILLMProvider {
     } catch (err) {
       const cause = err instanceof Error ? ((err.cause as { code?: string })?.code ?? err.message) : String(err);
       this.warn(`request to ${this.config.baseUrl} failed (${cause})`);
+      record(null, false);
       return null;
     }
     if (!res.ok) {
       const body = await res.text().catch(() => "");
       this.warn(`model ${this.config.model} returned HTTP ${res.status} ${body.slice(0, 120)}`);
+      record(null, false);
       return null;
     }
     const data = (await res.json().catch(() => null)) as {
@@ -151,12 +173,15 @@ export class OpenAICompatibleProvider implements ILLMProvider {
     const content = data?.choices?.[0]?.message?.content;
     if (!content) {
       this.warn(`model ${this.config.model} returned no content`);
+      record(null, false);
+      return null;
     }
-    return content ?? null;
+    record(content, true);
+    return content;
   }
 
   async decide(message: string): Promise<LLMDecision | null> {
-    const content = await this.complete(routingPrompt(), message);
+    const content = await this.complete(routingPrompt(), message, "decide");
     if (content === null) return null;
     const decision = parseDecision(content);
     if (!decision) {
@@ -166,7 +191,7 @@ export class OpenAICompatibleProvider implements ILLMProvider {
   }
 
   async reply(input: LLMReplyInput): Promise<string | null> {
-    const content = await this.complete(replyPrompt(input), input.message);
+    const content = await this.complete(replyPrompt(input), input.message, "reply");
     if (content === null) return null;
     const trimmed = content.trim();
     if (!trimmed) {

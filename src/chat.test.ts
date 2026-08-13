@@ -52,6 +52,18 @@ describe("handleChat", () => {
     expect(reply.message).toContain("局外人");
   });
 
+  it("exposes the routed intent and agent for logging (ADR-0005)", () => {
+    const reply = handleChat("借百年孤独", makeBooks(), makeDeps());
+    expect(reply.intent).toEqual({ tool: "borrow", query: "百年孤独" });
+    expect(reply.agent).toBe("circulation");
+  });
+
+  it("routes unrecognized chat to the librarian for logging (ADR-0005)", () => {
+    const reply = handleChat("你好呀", makeBooks(), makeDeps());
+    expect(reply.intent).toBeNull();
+    expect(reply.agent).toBe("librarian");
+  });
+
   it("explains an unrecognized message", () => {
     const reply = handleChat("你好呀", makeBooks(), makeDeps());
     expect(reply.message.length).toBeGreaterThan(0);

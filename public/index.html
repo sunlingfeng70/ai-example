@@ -25,9 +25,29 @@
           <button type="submit">发送</button>
         </form>
       </div>
-      <section id="shelf" class="shelf" aria-label="书目录">
-        <p class="loading">正在加载书架…</p>
-      </section>
+      <aside id="shelf-sidebar" class="shelf-sidebar" aria-label="书架侧栏">
+        <button id="shelf-toggle" class="shelf-toggle" type="button" aria-expanded="true" title="收起/展开书架">
+          <span class="toggle-arrow">❯</span>
+        </button>
+        <div class="shelf-collapsed-info" id="shelf-collapsed-info">
+          <span id="shelf-summary-mini">共 0 本 · 0 本在馆</span>
+        </div>
+        <div class="shelf-body">
+          <header class="shelf-header">
+            <h3>书架布展</h3>
+            <div id="shelf-summary" class="shelf-summary">共 0 本 · 0 本在馆</div>
+          </header>
+          <section id="shelf" class="shelf" aria-label="书目录">
+            <p class="loading">正在加载书架…</p>
+          </section>
+        </div>
+      </aside>
+    </section>
+    <section class="log-panel">
+      <button id="log-toggle" class="log-toggle" type="button" aria-expanded="false">
+        LLM 交互日志(<span id="log-count">0</span>)<span class="log-caret">▸</span>
+      </button>
+      <div id="llm-log-list" class="llm-log-list" hidden></div>
     </section>
   </main>
   <script src="/app.js"></script>

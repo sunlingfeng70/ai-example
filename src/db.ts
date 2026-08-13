@@ -23,7 +23,7 @@ const dataDir = join(dirname(fileURLToPath(import.meta.url)), "..", "data");
 mkdirSync(dataDir, { recursive: true });
 
 const dbPath = join(dataDir, "library.db");
-const db = new DatabaseSync(dbPath);
+export const db = new DatabaseSync(dbPath);
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS books (
