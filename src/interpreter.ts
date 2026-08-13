@@ -19,6 +19,14 @@ const SEARCH_MARKERS = [
   "讲",
 ];
 
+/**
+ * Availability questions ("可以借吗"、"还有吗"、"在馆吗") ask whether a
+ * book can be borrowed — they are queries, not commands. They must be
+ * recognized before the borrow/return branches, otherwise the 借/还 marker
+ * inside the question would execute a state change the user never asked for.
+ */
+const AVAILABILITY_QUESTION = /(?:可以|能|能不能|可不可以)借|还有|在馆|可借|能借|借不/;
+
 function hasAny(text: string, markers: string[]): boolean {
   return markers.some((m) => text.includes(m));
 }
@@ -80,6 +88,9 @@ export function parseIntent(raw: string): Intent | null {
   const text = raw.trim();
   if (hasAny(text, ADD_MARKERS)) {
     return { tool: "add", query: stripAdd(text) };
+  }
+  if (AVAILABILITY_QUESTION.test(text)) {
+    return { tool: "search", query: stripQuery(text, ["可以", "能", "能不能", "可不可以", "一下", "借", "还", "吗", "在馆", "还有", "有"]) };
   }
   if (hasAny(text, RETURN_MARKERS)) {
     return { tool: "return", query: stripBorrowReturn(text) };

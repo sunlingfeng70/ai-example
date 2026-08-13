@@ -41,6 +41,25 @@ describe("parseIntent", () => {
     }
   });
 
+  it("treats availability questions as search, not borrow/return", () => {
+    const cases: [string, string][] = [
+      ["人类简史可以借吗", "人类简史"],
+      ["能借人类简史吗", "人类简史"],
+      ["人类简史还有吗", "人类简史"],
+      ["人类简史在馆吗", "人类简史"],
+      ["可以借一下人类简史吗", "人类简史"],
+    ];
+    for (const [input, topic] of cases) {
+      const intent = parseIntent(input);
+      expect(intent?.tool, `${input} 应判为 search`).toBe("search");
+      expect(intent?.query, `${input} 的查询词应含主题`).toContain(topic);
+    }
+  });
+
+  it("still borrows on a plain borrow command", () => {
+    expect(parseIntent("借人类简史")?.tool).toBe("borrow");
+  });
+
   it("returns null for unrecognized chat", () => {
     expect(parseIntent("你好呀")).toBeNull();
   });
