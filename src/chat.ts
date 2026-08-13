@@ -105,7 +105,7 @@ export function resolveIntent(raw: string, llm?: ILLMProvider | null): Promise<I
   return Promise.resolve(parseIntent(raw));
 }
 
-function agentForIntent(intent: Intent | null): AgentName {
+export function agentForIntent(intent: Intent | null): AgentName {
   return agentForTool(intent?.tool ?? null);
 }
 
@@ -177,7 +177,8 @@ export async function handleChatMessage(
   raw: string,
   books: SearchableBook[],
   deps: ChatDeps = defaultDeps,
-  llm?: ILLMProvider | null
+  llm?: ILLMProvider | null,
+  resolvedIntent?: Intent | null
 ): Promise<ChatReply> {
   const sequenced = runFindThenLend(raw, books, deps);
   if (sequenced) {
@@ -194,7 +195,7 @@ export async function handleChatMessage(
     }
     return sequenced;
   }
-  const intent = await resolveIntent(raw, llm);
+  const intent = resolvedIntent ?? (await resolveIntent(raw, llm));
   const agent = agentForIntent(intent);
   const local = executeIntent(intent, books, deps);
   if (llm?.configured) {

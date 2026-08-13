@@ -3,10 +3,12 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { listBooks, seedIfEmpty } from "./db.js";
 import { seedCatalog } from "./catalog.js";
-import { handleChatMessage } from "./chat.js";
+import { handleChatMessage, resolveIntent, agentForIntent } from "./chat.js";
+import { detectFindThenLend } from "./interpreter.js";
 import { OpenAICompatibleProvider } from "./llm.js";
 import { recordLLMLog, listLLMLogs } from "./llm-log.js";
 import { runTool } from "./tools.js";
+import { MulticaBridge } from "./multica.js";
 import { borrowBook, returnBook, addBook } from "./db.js";
 
 seedIfEmpty(seedCatalog);
@@ -15,6 +17,8 @@ const app = express();
 const port = Number(process.env.PORT ?? 3000);
 const publicDir = join(dirname(fileURLToPath(import.meta.url)), "..", "public");
 const llm = new OpenAICompatibleProvider();
+// Process-level so chat sessions survive across requests (ADR-0006).
+const multica = new MulticaBridge();
 
 app.use(express.static(publicDir));
 app.use(express.json());
@@ -40,7 +44,7 @@ app.get("/api/llm-logs", (req, res) => {
 });
 
 /**
- * Tool surface for external agents (Paperclip). Unauthenticated and bound to the
+ * Tool surface for external agents (Multica). Unauthenticated and bound to the
  * same host as the rest of the demo — anyone who can reach the port can change
  * the shelf, same caveat as `/api/chat`. Keep it on loopback.
  */
@@ -70,7 +74,44 @@ app.post("/api/chat", async (req, res) => {
     state: b.state,
   }));
   const provider = llm.configured ? new OpenAICompatibleProvider(llm.config) : llm;
-  const reply = await handleChatMessage(message, books, undefined, provider);
+  const intent = await resolveIntent(message, provider);
+  const agent = agentForIntent(intent);
+
+  // A find-then-lend message ends in a state change, so it stays local even
+  // though its intent looks bridgeable (ADR-0006 keeps writes off the bridge).
+  if (multica.handles(agent, intent) && !detectFindThenLend(message)) {
+    const startedAt = performance.now();
+    try {
+      const outcome = await multica.chat(agent, message, intent);
+      const logId = recordLLMLog({
+        message,
+        agent,
+        intent: intent ?? null,
+        result: { message: outcome.message },
+        provider: "multica",
+        interactions: [
+          ...provider.interactions,
+          {
+            phase: "reply",
+            provider: "multica",
+            systemPrompt: `Multica agent ${agent}(task ${outcome.taskId})`,
+            userMessage: message,
+            rawOutput: outcome.message,
+            ok: true,
+            durationMs: outcome.elapsedMs ?? Math.round(performance.now() - startedAt),
+          },
+        ],
+      });
+      res.json({ reply: { message: outcome.message, intent, agent, logId } });
+      return;
+    } catch (err) {
+      console.warn(
+        `[multica] falling back to local rules: ${err instanceof Error ? err.message : String(err)}`
+      );
+    }
+  }
+
+  const reply = await handleChatMessage(message, books, undefined, provider, intent);
   const logId = recordLLMLog({
     message,
     agent: reply.agent ?? "librarian",

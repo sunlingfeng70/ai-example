@@ -72,10 +72,28 @@ Shelf 面板的展开/折叠状态。用户可手动切换,选择会被记住;�
 系统与模型之间一次完整往返的留痕——从用户消息与系统提示(prompt)出发,记录模型原始输出、解析出的工具决策、工具→智能体的映射结果,以及失败时的降级原因。它记录"模型被问了什么、回了什么、因此落到哪个智能体",用于复盘中每个回复为什么长这样。没有配置模型时也记一条 `provider: local` 的占位记录,保证链路完整可见。
 _不要用_:chat history、message log(聊天记录会混入仅在前端展示的最终话术,日志必须保留模型原文)
 
+**Multica(外部智能体平台)**:
+承载三个智能体(circulation/reference/librarian 各一个对应实例)的外部平台,multica.ai,开源、可自托管也可用云端。它用任务(task)把工作指派给在其上注册的智能体;智能体在本机 daemon(runtime)里执行,能直接访问本机 HTTP 端点。本仓库通过 Bridge 与它对接,Multica 不可用时保留现有 fallback。
+_不要用_:Paperclip(那是上一个被否决的平台,两个产品不要混用术语)
+
+**Multica Agent(Multica 智能体)**:
+在 Multica 中注册的一个智能体实例。本仓库三个 Agent 各对应一个:circulation/reference/librarian。它在任务被指派、评论或提及(`issue_assigned`/`issue_commented`)时被唤醒,执行时通过本机 daemon 调用 ai-library 的 `/api/tools/*` 端点。它与本仓库的 Agent 是同一职责的两个载体——Agent 是职责/口吻的定义,Multica Agent 是它在外部平台的执行实例。
+_不要用_:agent(单说 agent 指的是本仓库的 Agent)
+
+**Bridge(桥)**:
+ai-library 后端里连接聊天前端与 Multica 的中间层。它接收 `POST /api/chat` 的消息,先在本地解析意图、按既有路由规则映射到对应智能体,再把消息作为任务交给对应的 Multica Agent,取回其回复,回传给现有前端(UI 不动)。只有只读工具(找书)过桥;Multica 不可用或超时时,回退到现有本地规则 + 直连 LLM 路径(ADR-0001 可插拔原则)。
+_不要用_:adapter、gateway(桥是 ai-library 内部概念,Multica 侧的 runtime 才叫 daemon)
+
+**Tool Surface(工具面)**:
+四个 Tool 对外暴露成 HTTP 的那一面——`POST /api/tools/:tool`。它是外部智能体唯一被允许触碰借阅逻辑的入口:Multica Agent 靠它取数与改状态,而不是直接读库。Tool 是能力本身,Tool Surface 是这份能力的网络形态。
+_不要用_:REST API、endpoint(泛指整个后端时用 HTTP API;工具面专指这一组端点)
+
 ## 规则
 
 - **借 / 还** 必然以一次状态变更告终(`available` ⇄ `borrowed`);对话绝不能在没有真正执行的情况下声称自己做了。
 - **智能体由路由规则映射决定(模型只选工具)**:无论模型是否配置,borrow/return→借阅、search→参考咨询、add/兜底→图书管理员。LLM 交互记录忠实保留这条推导链。
+- **路由在 Bridge,执行在 Multica**:启用 Multica 时,Bridge 先在本地解析意图并按上述规则映射到智能体,再把消息作为任务交给对应的 Multica Agent;Multica Agent 只负责执行与回复,不重新决定该由哪个智能体接。Multica 侧不做二次路由。
+- **状态变更不过桥**:借、还、加只走进程内路径。消息一旦发给 Multica,超时只说明**结果未知**,不说明没执行;此时本地再做一次就会重复执行或谎报成功。找书是只读的,所以可以过桥、可以安全回退。
 - AI 执行状态变更时,**界面上要高亮这次变更**。若 Shelf 处于折叠状态,自动临时展开以展现这次高亮,数秒后恢复用户此前的手动可见性选择。
 - **搜索总要有回应**——结果为空是允许的,但界面绝不能崩。
 - 术语表是命名的唯一依据,涵盖 issue、spec 和代码。不要漂移到标了 _不要用_ 的同义词上。

@@ -11,7 +11,7 @@ import type { AgentName } from "./agents.js";
 export interface LLMInteraction {
   phase: "decide" | "reply";
   /** "openai" when a model was actually called, "local" for the stand-in. */
-  provider: "openai" | "local";
+  provider: "openai" | "local" | "multica";
   systemPrompt: string;
   userMessage: string;
   /** Raw model output; null when the call failed or no model is configured. */
@@ -28,7 +28,7 @@ export interface LLMLogEntry {
   /** Null means the message was unrecognized chat. */
   intent: { tool: ToolName; query: string } | null;
   result: { message: string; changed?: boolean; bookId?: number };
-  provider: "openai" | "local";
+  provider: "openai" | "local" | "multica";
   /** Empty when the message was handled entirely by local rules. */
   interactions: LLMInteraction[];
 }
@@ -120,7 +120,7 @@ export function listLLMLogs(limit = 50, conn: DatabaseSync = db): LLMLogRow[] {
       changed: r.result_changed === 1,
       bookId: r.result_book_id ?? undefined,
     },
-    provider: r.provider as "openai" | "local",
+    provider: r.provider as "openai" | "local" | "multica",
     interactions: JSON.parse(r.interactions) as LLMInteraction[],
     createdAt: r.created_at,
   }));

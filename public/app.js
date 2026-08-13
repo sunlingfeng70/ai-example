@@ -33,6 +33,7 @@ updateShelfUI();
 
 const TOOL_LABEL = { borrow: "借书", return: "还书", search: "找书", add: "加书" };
 const AGENT_LABEL = { circulation: "借阅智能体", reference: "参考咨询智能体", librarian: "图书管理员智能体" };
+const PROVIDER_LABEL = { openai: "真实模型", local: "本地规则", multica: "Multica 智能体" };
 
 async function loadShelf(highlightId) {
   try {
@@ -108,7 +109,7 @@ function renderInteraction(interaction) {
     : `<p class="log-muted">(无模型输出 — ${interaction.provider === "local" ? "本地规则" : "调用失败"})</p>`;
   return `
     <details class="log-call">
-      <summary>${phase} · ${interaction.provider === "openai" ? "真实模型" : "本地规则"} · ${interaction.durationMs}ms ${badge}</summary>
+      <summary>${phase} · ${PROVIDER_LABEL[interaction.provider] ?? "未知"} · ${interaction.durationMs}ms ${badge}</summary>
       <p class="log-label">系统提示(prompt)</p>
       <pre class="log-code">${escapeHtml(interaction.systemPrompt)}</pre>
       <p class="log-label">用户消息</p>
@@ -123,7 +124,7 @@ function logDetails(log) {
   const calls = log.interactions.length
     ? log.interactions.map(renderInteraction).join("\n")
     : `<p class="log-muted">未调用模型 — 本地规则直接处理(信息见上)。</p>`;
-  const providerBadge = log.provider === "openai" ? "真实模型" : "本地规则";
+  const providerBadge = PROVIDER_LABEL[log.provider] ?? "未知";
   return `
     <div class="log-entry">
       <p class="log-title">${intentChain(log)}</p>
@@ -195,7 +196,7 @@ chatForm.addEventListener("submit", async (e) => {
   appendMessage("user", text);
   const thinking = document.createElement("div");
   thinking.className = "msg bot thinking";
-  thinking.textContent = "…";
+  thinking.textContent = "智能体正在处理,可能需要一两分钟…";
   chatLog.appendChild(thinking);
   try {
     const res = await fetch("/api/chat", {
