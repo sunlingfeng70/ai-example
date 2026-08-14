@@ -17,7 +17,13 @@ const app = express();
 const port = Number(process.env.PORT ?? 3000);
 const publicDir = join(dirname(fileURLToPath(import.meta.url)), "..", "public");
 const logsDir = join(dirname(fileURLToPath(import.meta.url)), "..", "logs");
-const logFile = join(logsDir, `access-${new Date().toISOString().split("T")[0]}.log`);
+const today = new Date().toLocaleDateString("zh-CN", {
+  timeZone: "Asia/Shanghai",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+}).replace(/\//g, "-");
+const logFile = join(logsDir, `access-${today}.log`);
 
 if (!existsSync(logsDir)) {
   mkdirSync(logsDir, { recursive: true });
@@ -32,10 +38,19 @@ app.use(express.json());
 
 // API request logging middleware
 app.use("/api", (req, _res, next) => {
-  const timestamp = new Date().toISOString();
+  const timestamp = new Date().toLocaleString("zh-CN", {
+    timeZone: "Asia/Shanghai",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  });
   const body = req.method === "POST" ? ` ${JSON.stringify(req.body)}` : "";
   const logLine = `[${timestamp}] ${req.method} ${req.path}${body}\n`;
-  
+
   console.log(logLine.trimEnd());
   appendFileSync(logFile, logLine, "utf8");
   next();
