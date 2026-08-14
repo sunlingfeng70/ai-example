@@ -3,8 +3,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { listBooks, seedIfEmpty } from "./db.js";
 import { seedCatalog } from "./catalog.js";
-import { handleChatMessage, resolveIntent, agentForIntent } from "./chat.js";
-import { detectFindThenLend } from "./interpreter.js";
+import { handleChatMessage, agentForIntent, resolveIntent } from "./chat.js";
 import { OpenAICompatibleProvider } from "./llm.js";
 import { recordLLMLog, listLLMLogs } from "./llm-log.js";
 import { runTool } from "./tools.js";
@@ -82,9 +81,7 @@ app.post("/api/chat", async (req, res) => {
   const intent = await resolveIntent(message, provider);
   const agent = agentForIntent(intent);
 
-  // A find-then-lend message ends in a state change, so it stays local even
-  // though its intent looks bridgeable (ADR-0006 keeps writes off the bridge).
-  if (multica.handles(agent, intent) && !detectFindThenLend(message)) {
+  if (multica.handles(agent, intent)) {
     const startedAt = performance.now();
     try {
       const outcome = await multica.chat(agent, message, intent);

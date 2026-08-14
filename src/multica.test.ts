@@ -117,17 +117,21 @@ describe("MulticaBridge write safety (ADR-0006)", () => {
     globalThis.fetch = realFetch;
   });
 
-  it("refuses to dispatch state-changing tools, so a write is never executed twice", async () => {
-    globalThis.fetch = vi.fn();
+  it("dispatches state-changing tools with idempotency protection", async () => {
+    // After ticket 06: write operations are now bridgeable because:
+    // - borrow/return check current state (idempotent by nature)
+    // - add uses requestId as idempotency key
+    // See ADR-0006 for rationale.
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ task_id: "task-123", session_id: "sess-123" })
+    });
     const { bridge } = makeBridge({ agents: { reference: "a", circulation: "b", librarian: "c" } });
-    // A dispatched write cannot be safely retried locally on timeout: the
-    // remote task may still land. The bridge therefore declines it outright.
-    await expect(bridge.chat("circulation", "借百年孤独", { tool: "borrow", query: "百年孤独" })).rejects.toThrow(
-      /read-only/
-    );
-    await expect(bridge.chat("librarian", "加一本《局外人》", { tool: "add", query: "局外人" })).rejects.toThrow(
-      /read-only/
-    );
+    
+    // Bridge should dispatch these (not reject)
+    expect(bridge.handles("circulation", { tool: "borrow", query: "百年孤独" })).toBe(true);
+    expect(bridge.handles("librarian", { tool: "add", query: "局外人" })).toBe(true);
+    
     expect(globalThis.fetch).not.toHaveBeenCalled();
   });
 

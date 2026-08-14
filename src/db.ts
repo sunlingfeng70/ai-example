@@ -35,6 +35,14 @@ db.exec(`
     tags TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
+
+  CREATE TABLE IF NOT EXISTS idempotency_keys (
+    request_id TEXT PRIMARY KEY,
+    tool TEXT NOT NULL,
+    book_id INTEGER,
+    result_json TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
 `);
 
 function rowToBook(row: {
@@ -114,11 +122,29 @@ export function returnBook(id: number): ToolResult {
   return { ok: true, changed: true, bookId: id, message: `《${book.title}》已归还入库。` };
 }
 
-export function addBook(input: { title: string; author: string; description: string; tags?: string }): ToolResult {
+export function addBook(input: { title: string; author: string; description: string; tags?: string; requestId?: string }): ToolResult {
   if (!input.title.trim()) return { ok: false, message: "加书需要书名。" };
   if (!input.author.trim()) return { ok: false, message: "加书需要作者。" };
+  
+  // Check idempotency key if provided
+  if (input.requestId) {
+    const cached = db.prepare("SELECT result_json FROM idempotency_keys WHERE request_id = ?").get(input.requestId) as { result_json: string } | undefined;
+    if (cached) {
+      return JSON.parse(cached.result_json) as ToolResult;
+    }
+  }
+  
   const result = db
     .prepare("INSERT INTO books (title, author, description, tags) VALUES (?, ?, ?, ?)")
     .run(input.title.trim(), input.author.trim(), input.description.trim(), input.tags ?? "");
-  return { ok: true, changed: true, bookId: Number(result.lastInsertRowid), message: `已把《${input.title.trim()}》加入书架。` };
+  const bookId = Number(result.lastInsertRowid);
+  const outcome: ToolResult = { ok: true, changed: true, bookId, message: `已把《${input.title.trim()}》加入书架。` };
+  
+  // Store idempotency key
+  if (input.requestId) {
+    db.prepare("INSERT INTO idempotency_keys (request_id, tool, book_id, result_json) VALUES (?, ?, ?, ?)")
+      .run(input.requestId, "add", bookId, JSON.stringify(outcome));
+  }
+  
+  return outcome;
 }

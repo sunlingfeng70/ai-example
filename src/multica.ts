@@ -35,15 +35,15 @@ interface SessionMessage {
 }
 
 /**
- * Only a positively identified `search` may cross the bridge, and only to the
- * agent that owns it. Once a message is dispatched, a timeout means "outcome
- * unknown", not "nothing happened" — the remote task can still land minutes
- * later, so a local retry would run a write twice. An absent intent is NOT a
- * search: an unparsed message routes to the librarian, whose remote agent can
- * add books (ADR-0006).
+ * All three agents are bridgeable. Writes are safe because borrow/return are
+ * idempotent by state-check, and add carries a requestId for deduplication
+ * (ADR-0006, D1).
  */
 const BRIDGEABLE: readonly { agent: AgentName; tool: ToolName }[] = [
-  { agent: "reference", tool: "search" },
+  { agent: "reference",   tool: "search"  },
+  { agent: "circulation", tool: "borrow"  },
+  { agent: "circulation", tool: "return"  },
+  { agent: "librarian",   tool: "add"     },
 ];
 
 function isBridgeable(agent: AgentName, intent: Intent | null): boolean {

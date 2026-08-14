@@ -14,7 +14,7 @@ export interface ToolDeps {
   listBooks: () => Book[] | SearchableBook[];
   borrowBook: (id: number) => ToolResult;
   returnBook: (id: number) => ToolResult;
-  addBook: (input: { title: string; author: string; description: string }) => ToolResult;
+  addBook: (input: { title: string; author: string; description: string; requestId?: string }) => ToolResult;
 }
 
 export interface ToolOutcome {
@@ -91,12 +91,13 @@ function runAdd(body: Record<string, unknown>, deps: ToolDeps): ToolOutcome {
   const title = stripBrackets(asString(body.title));
   const author = asString(body.author).trim();
   const description = asString(body.description).trim();
+  const requestId = asString(body.requestId);
   if (!title) return { ok: false, message: "加书需要书名。" };
   const missing = [!author && "作者", !description && "简介"].filter(Boolean);
   if (missing.length > 0) {
     return { ok: false, message: `《${title}》还缺${missing.join("和")},补全后再加一次。` };
   }
-  const result = deps.addBook({ title, author, description });
+  const result = deps.addBook({ title, author, description, requestId: requestId || undefined });
   return { ok: result.ok, message: result.message, changed: result.changed, bookId: result.bookId };
 }
 
