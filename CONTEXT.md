@@ -88,6 +88,10 @@ _不要用_:adapter、gateway(桥是 ai-library 内部概念,Multica 侧的 runt
 四个 Tool 对外暴露成 HTTP 的那一面——`POST /api/tools/:tool`。它是外部智能体唯一被允许触碰借阅逻辑的入口:Multica Agent 靠它取数与改状态,而不是直接读库。Tool 是能力本身,Tool Surface 是这份能力的网络形态。
 _不要用_:REST API、endpoint(泛指整个后端时用 HTTP API;工具面专指这一组端点)
 
+**OpenAPI Specification(OpenAPI 规范)**:
+Tool Surface 的机器可读协议文档,格式为 OpenAPI 3.1 JSON,通过 `GET /api/openapi.json` 端点提供,描述全部 HTTP 端点(工具面、书目查询、聊天、日志)的请求与响应格式。配合 Swagger UI 页面(`/api-docs.html`)供人类阅读与在线测试。它是外部智能体接入时的第一份参考,本地开发时的契约验证点。
+_不要用_:API 文档、接口描述(OpenAPI 是具体格式名;API 文档可以是任意形态)
+
 ## 规则
 
 - **借 / 还** 必然以一次状态变更告终(`available` ⇄ `borrowed`);对话绝不能在没有真正执行的情况下声称自己做了。

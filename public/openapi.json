@@ -1,0 +1,608 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "AI Library API",
+    "version": "1.0.0",
+    "description": "Teaching demo: conversational library management with AI agent routing"
+  },
+  "servers": [
+    {
+      "url": "http://localhost:3000",
+      "description": "Local development server"
+    }
+  ],
+  "paths": {
+    "/api/books": {
+      "get": {
+        "summary": "List all books",
+        "description": "Returns the complete catalog with current availability state",
+        "operationId": "listBooks",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["books"],
+                  "properties": {
+                    "books": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Book"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/status": {
+      "get": {
+        "summary": "Get LLM configuration status",
+        "description": "Returns whether the OpenAI-compatible LLM is configured",
+        "operationId": "getStatus",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["llmConfigured"],
+                  "properties": {
+                    "llmConfigured": {
+                      "type": "boolean",
+                      "description": "True if OPENAI_API_KEY or compatible env vars are set"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/llm-logs": {
+      "get": {
+        "summary": "List LLM interaction logs",
+        "description": "Returns recent chat logs with LLM interactions. Query by id for a single log, or limit for recent entries.",
+        "operationId": "getLLMLogs",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "description": "Specific log ID to retrieve",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Maximum number of logs to return (default 50, max 200)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "required": ["log"],
+                      "properties": {
+                        "log": {
+                          "oneOf": [
+                            {
+                              "$ref": "#/components/schemas/LLMLog"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": ["logs"],
+                      "properties": {
+                        "logs": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/LLMLog"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tools/search": {
+      "post": {
+        "summary": "Search books by keyword",
+        "description": "Searches the catalog for books matching the query string",
+        "operationId": "searchBooks",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["tool", "query"],
+                "properties": {
+                  "tool": {
+                    "type": "string",
+                    "enum": ["search"],
+                    "description": "Must be 'search'"
+                  },
+                  "query": {
+                    "type": "string",
+                    "description": "Search keywords"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful search",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tools/borrow": {
+      "post": {
+        "summary": "Borrow a book",
+        "description": "Marks a book as borrowed by title match",
+        "operationId": "borrowBook",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["tool", "query"],
+                "properties": {
+                  "tool": {
+                    "type": "string",
+                    "enum": ["borrow"],
+                    "description": "Must be 'borrow'"
+                  },
+                  "query": {
+                    "type": "string",
+                    "description": "Book title (with or without Chinese brackets)"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful operation (may still fail if book not available)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LendOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tools/return": {
+      "post": {
+        "summary": "Return a book",
+        "description": "Marks a borrowed book as available by title match",
+        "operationId": "returnBook",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["tool", "query"],
+                "properties": {
+                  "tool": {
+                    "type": "string",
+                    "enum": ["return"],
+                    "description": "Must be 'return'"
+                  },
+                  "query": {
+                    "type": "string",
+                    "description": "Book title (with or without Chinese brackets)"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful operation (may still fail if book not borrowed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LendOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tools/add": {
+      "post": {
+        "summary": "Add a new book",
+        "description": "Adds a new book to the catalog",
+        "operationId": "addBook",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["tool", "title", "author", "description"],
+                "properties": {
+                  "tool": {
+                    "type": "string",
+                    "enum": ["add"],
+                    "description": "Must be 'add'"
+                  },
+                  "title": {
+                    "type": "string",
+                    "description": "Book title"
+                  },
+                  "author": {
+                    "type": "string",
+                    "description": "Author name"
+                  },
+                  "description": {
+                    "type": "string",
+                    "description": "Book description"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LendOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/chat": {
+      "post": {
+        "summary": "Send a chat message",
+        "description": "Processes a natural language message through AI agent routing",
+        "operationId": "chat",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["message"],
+                "properties": {
+                  "message": {
+                    "type": "string",
+                    "description": "User message in natural language"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["reply"],
+                  "properties": {
+                    "reply": {
+                      "$ref": "#/components/schemas/ChatReply"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request (empty message)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["reply"],
+                  "properties": {
+                    "reply": {
+                      "type": "object",
+                      "required": ["message"],
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Book": {
+        "type": "object",
+        "required": ["id", "title", "author", "description", "tags", "state"],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "Unique book ID"
+          },
+          "title": {
+            "type": "string",
+            "description": "Book title"
+          },
+          "author": {
+            "type": "string",
+            "description": "Author name"
+          },
+          "description": {
+            "type": "string",
+            "description": "Book description"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Topic tags for search"
+          },
+          "state": {
+            "type": "string",
+            "enum": ["available", "borrowed"],
+            "description": "Current availability"
+          }
+        }
+      },
+      "SearchResult": {
+        "type": "object",
+        "required": ["id", "title", "author", "description", "tags", "state", "score"],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "author": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "state": {
+            "type": "string",
+            "enum": ["available", "borrowed"]
+          },
+          "score": {
+            "type": "number",
+            "description": "Search relevance score"
+          }
+        }
+      },
+      "SearchOutcome": {
+        "type": "object",
+        "required": ["ok", "message"],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          },
+          "books": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchResult"
+            }
+          }
+        }
+      },
+      "LendOutcome": {
+        "type": "object",
+        "required": ["ok", "message"],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          },
+          "changed": {
+            "type": "boolean",
+            "description": "Whether state actually changed"
+          },
+          "bookId": {
+            "type": "integer",
+            "description": "ID of affected book"
+          }
+        }
+      },
+      "ToolError": {
+        "type": "object",
+        "required": ["ok", "message"],
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "enum": [false]
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "ChatReply": {
+        "type": "object",
+        "required": ["message"],
+        "properties": {
+          "message": {
+            "type": "string",
+            "description": "Agent response"
+          },
+          "intent": {
+            "type": "string",
+            "enum": ["search", "borrow", "return", "add", "info"],
+            "description": "Detected user intent"
+          },
+          "agent": {
+            "type": "string",
+            "enum": ["librarian", "circulation", "reference"],
+            "description": "Which agent handled the message"
+          },
+          "changed": {
+            "type": "boolean",
+            "description": "Whether shelf state changed"
+          },
+          "bookId": {
+            "type": "integer",
+            "description": "ID of affected book"
+          },
+          "logId": {
+            "type": "integer",
+            "description": "LLM log entry ID"
+          }
+        }
+      },
+      "LLMLog": {
+        "type": "object",
+        "required": ["id", "timestamp", "message", "agent", "provider"],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "message": {
+            "type": "string",
+            "description": "User message"
+          },
+          "agent": {
+            "type": "string"
+          },
+          "intent": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string",
+            "enum": ["openai", "multica", "local"],
+            "description": "Which LLM provider handled this"
+          },
+          "result": {
+            "type": "object",
+            "description": "Agent response and state changes"
+          },
+          "interactions": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "Low-level LLM call traces"
+          }
+        }
+      }
+    }
+  }
+}

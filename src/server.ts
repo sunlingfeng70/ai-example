@@ -31,6 +31,10 @@ app.get("/api/status", (_req, res) => {
   res.json({ llmConfigured: llm.configured });
 });
 
+app.get("/api/openapi.json", (_req, res) => {
+  res.sendFile(join(publicDir, "openapi.json"));
+});
+
 app.get("/api/llm-logs", (req, res) => {
   const rawId = Number(req.query.id);
   if (Number.isFinite(rawId) && rawId > 0) {
