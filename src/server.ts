@@ -1,6 +1,7 @@
 import express from "express";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import { appendFileSync, mkdirSync, existsSync } from "node:fs";
 import { listBooks, seedIfEmpty } from "./db.js";
 import { seedCatalog } from "./catalog.js";
 import { handleChatMessage, agentForIntent, resolveIntent } from "./chat.js";
@@ -15,6 +16,13 @@ seedIfEmpty(seedCatalog);
 const app = express();
 const port = Number(process.env.PORT ?? 3000);
 const publicDir = join(dirname(fileURLToPath(import.meta.url)), "..", "public");
+const logsDir = join(dirname(fileURLToPath(import.meta.url)), "..", "logs");
+const logFile = join(logsDir, `access-${new Date().toISOString().split("T")[0]}.log`);
+
+if (!existsSync(logsDir)) {
+  mkdirSync(logsDir, { recursive: true });
+}
+
 const llm = new OpenAICompatibleProvider();
 // Process-level so chat sessions survive across requests (ADR-0006).
 const multica = new MulticaBridge();
@@ -25,8 +33,11 @@ app.use(express.json());
 // API request logging middleware
 app.use("/api", (req, _res, next) => {
   const timestamp = new Date().toISOString();
-  console.log(`[${timestamp}] ${req.method} ${req.path}`, 
-    req.method === "POST" ? JSON.stringify(req.body) : "");
+  const body = req.method === "POST" ? ` ${JSON.stringify(req.body)}` : "";
+  const logLine = `[${timestamp}] ${req.method} ${req.path}${body}\n`;
+  
+  console.log(logLine.trimEnd());
+  appendFileSync(logFile, logLine, "utf8");
   next();
 });
 

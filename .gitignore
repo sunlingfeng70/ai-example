@@ -2,6 +2,7 @@ node_modules/
 dist/
 data/library.db
 data/library.db-journal
+logs/
 *.log
 .DS_Store
 llm.config.json
