@@ -97,7 +97,7 @@ function mappingFromEnv(): MulticaAgentMapping {
 }
 
 export function toolBaseUrl(): string {
-  return process.env.AI_LIBRARY_TOOL_BASE_URL ?? `http://localhost:${process.env.PORT ?? 3000}`;
+  return process.env.AI_LIBRARY_TOOL_BASE_URL ?? `http://localhost:${process.env.PORT ?? 3100}`;
 }
 
 const TOOL_HINT: Record<AgentName, string> = {
