@@ -61,7 +61,7 @@ function rowToBook(row: {
     description: row.description,
     state: row.state as BookState,
     tags: row.tags,
-    createdAt: row.created_at,
+    createdAt: row.created_at + 'Z', // SQLite datetime('now') returns UTC without Z suffix
   };
 }
 

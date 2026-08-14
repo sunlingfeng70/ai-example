@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI-Example 图书馆 - 书目总览</title>
+  <link rel="stylesheet" href="/styles.css" />
+  <style>
+    .admin-page {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 24px 20px;
+      min-height: 100vh;
+    }
+
+    .admin-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 24px;
+    }
+
+    .admin-header h1 {
+      margin: 0;
+      font-size: 24px;
+      color: var(--text);
+    }
+
+    .refresh-btn {
+      background: var(--accent);
+      border: none;
+      border-radius: 8px;
+      color: #fff;
+      font-size: 14px;
+      padding: 10px 16px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .refresh-btn:hover {
+      filter: brightness(1.1);
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+
+    .stat-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+    }
+
+    .stat-label {
+      font-size: 13px;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+
+    .stat-value {
+      font-size: 28px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .controls {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 16px;
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .filter-group {
+      display: flex;
+      gap: 8px;
+    }
+
+    .filter-btn {
+      background: transparent;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      font-size: 13px;
+      padding: 8px 16px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .filter-btn:hover {
+      border-color: var(--accent);
+      background: rgba(108, 140, 255, 0.06);
+    }
+
+    .filter-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .search-box {
+      flex: 1;
+      min-width: 200px;
+      background: #10142a;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      padding: 8px 12px;
+      font-size: 14px;
+      outline: none;
+    }
+
+    .search-box:focus {
+      border-color: var(--accent);
+    }
+
+    .table-container {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+
+    .catalog-table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    .catalog-table thead {
+      background: rgba(15, 18, 32, 0.6);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .catalog-table th {
+      padding: 14px 16px;
+      text-align: left;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted);
+      cursor: pointer;
+      user-select: none;
+      white-space: nowrap;
+    }
+
+    .catalog-table th:hover {
+      color: var(--accent);
+    }
+
+    .catalog-table th.sortable::after {
+      content: ' ⇅';
+      color: var(--border);
+      font-size: 11px;
+    }
+
+    .catalog-table th.sorted-asc::after {
+      content: ' ▲';
+      color: var(--accent);
+    }
+
+    .catalog-table th.sorted-desc::after {
+      content: ' ▼';
+      color: var(--accent);
+    }
+
+    .catalog-table tbody tr {
+      border-bottom: 1px solid var(--border);
+      transition: background 0.2s;
+    }
+
+    .catalog-table tbody tr:last-child {
+      border-bottom: none;
+    }
+
+    .catalog-table tbody tr:hover {
+      background: rgba(108, 140, 255, 0.06);
+    }
+
+    .catalog-table td {
+      padding: 14px 16px;
+      font-size: 14px;
+      color: var(--text);
+    }
+
+    .catalog-table td.title-cell {
+      font-weight: 500;
+    }
+
+    .catalog-table td.time-cell {
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 60px 20px;
+      color: var(--muted);
+    }
+
+    .empty-state-title {
+      font-size: 16px;
+      margin-bottom: 8px;
+    }
+
+    .empty-state-desc {
+      font-size: 13px;
+      margin-bottom: 16px;
+    }
+
+    .clear-filter-btn {
+      background: transparent;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--accent);
+      font-size: 13px;
+      padding: 8px 16px;
+      cursor: pointer;
+    }
+
+    .clear-filter-btn:hover {
+      background: rgba(108, 140, 255, 0.06);
+    }
+
+    @media (max-width: 760px) {
+      .table-container {
+        overflow-x: auto;
+      }
+
+      .catalog-table {
+        min-width: 600px;
+      }
+
+      .stats-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="admin-page">
+    <header class="admin-header">
+      <h1>📚 AI-Example 图书馆 - 书目总览</h1>
+      <button id="refresh-btn" class="refresh-btn">
+        <span>🔄</span>
+        <span>刷新</span>
+      </button>
+    </header>
+
+    <section class="stats-grid" id="stats-grid">
+      <div class="stat-card">
+        <div class="stat-label">总藏书</div>
+        <div class="stat-value" id="stat-total">-</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">在馆</div>
+        <div class="stat-value" id="stat-available" style="color: var(--available)">-</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">已借出</div>
+        <div class="stat-value" id="stat-borrowed" style="color: var(--borrowed)">-</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">借出率</div>
+        <div class="stat-value" id="stat-rate">-</div>
+      </div>
+    </section>
+
+    <section class="controls">
+      <div class="filter-group">
+        <button class="filter-btn active" data-filter="all">全部</button>
+        <button class="filter-btn" data-filter="available">在馆</button>
+        <button class="filter-btn" data-filter="borrowed">已借出</button>
+      </div>
+      <input
+        type="text"
+        id="search-box"
+        class="search-box"
+        placeholder="搜索书名或作者…"
+        autocomplete="off"
+      />
+    </section>
+
+    <section class="table-container">
+      <table class="catalog-table">
+        <thead>
+          <tr>
+            <th class="sortable" data-sort="title">书名</th>
+            <th class="sortable" data-sort="state">状态</th>
+            <th class="sortable" data-sort="author">作者</th>
+            <th class="sortable" data-sort="createdAt">创建时间</th>
+          </tr>
+        </thead>
+        <tbody id="catalog-tbody">
+          <tr>
+            <td colspan="4" class="empty-state">
+              <div class="empty-state-title">正在加载书目…</div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+    let allBooks = [];
+    let filteredBooks = [];
+    let currentFilter = 'all';
+    let currentSearch = '';
+    let sortColumn = 'createdAt';
+    let sortDirection = 'desc';
+
+    const statElements = {
+      total: document.getElementById('stat-total'),
+      available: document.getElementById('stat-available'),
+      borrowed: document.getElementById('stat-borrowed'),
+      rate: document.getElementById('stat-rate'),
+    };
+
+    const tbody = document.getElementById('catalog-tbody');
+    const searchBox = document.getElementById('search-box');
+    const refreshBtn = document.getElementById('refresh-btn');
+    const filterBtns = document.querySelectorAll('.filter-btn');
+    const sortHeaders = document.querySelectorAll('th.sortable');
+
+    async function loadBooks() {
+      try {
+        const res = await fetch('/api/books');
+        const data = await res.json();
+        allBooks = data.books || [];
+        applyFiltersAndRender();
+      } catch (err) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="4" class="empty-state">
+              <div class="empty-state-title">加载失败</div>
+              <div class="empty-state-desc">${err.message}</div>
+            </td>
+          </tr>
+        `;
+      }
+    }
+
+    function updateStats() {
+      const total = allBooks.length;
+      const available = allBooks.filter(b => b.state === 'available').length;
+      const borrowed = allBooks.filter(b => b.state === 'borrowed').length;
+      const rate = total > 0 ? ((borrowed / total) * 100).toFixed(1) : '0.0';
+
+      statElements.total.textContent = total;
+      statElements.available.textContent = available;
+      statElements.borrowed.textContent = borrowed;
+      statElements.rate.textContent = rate + '%';
+    }
+
+    function applyFiltersAndRender() {
+      let books = [...allBooks];
+
+      // Filter by state
+      if (currentFilter !== 'all') {
+        books = books.filter(b => b.state === currentFilter);
+      }
+
+      // Search
+      if (currentSearch) {
+        const query = currentSearch.toLowerCase();
+        books = books.filter(b =>
+          b.title.toLowerCase().includes(query) ||
+          b.author.toLowerCase().includes(query)
+        );
+      }
+
+      // Sort
+      books.sort((a, b) => {
+        let aVal = a[sortColumn];
+        let bVal = b[sortColumn];
+
+        if (sortColumn === 'createdAt') {
+          aVal = new Date(aVal).getTime();
+          bVal = new Date(bVal).getTime();
+        } else {
+          aVal = String(aVal).toLowerCase();
+          bVal = String(bVal).toLowerCase();
+        }
+
+        if (aVal < bVal) return sortDirection === 'asc' ? -1 : 1;
+        if (aVal > bVal) return sortDirection === 'asc' ? 1 : -1;
+        return 0;
+      });
+
+      filteredBooks = books;
+      updateStats();
+      renderTable();
+    }
+
+    function renderTable() {
+      if (filteredBooks.length === 0) {
+        const isFiltered = currentFilter !== 'all' || currentSearch;
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="4" class="empty-state">
+              <div class="empty-state-title">${isFiltered ? '无匹配结果' : '暂无图书数据'}</div>
+              ${isFiltered ? `
+                <div class="empty-state-desc">当前筛选/搜索条件未找到任何图书</div>
+                <button class="clear-filter-btn" onclick="clearFilters()">清空筛选</button>
+              ` : ''}
+            </td>
+          </tr>
+        `;
+        return;
+      }
+
+      tbody.innerHTML = filteredBooks.map(book => `
+        <tr>
+          <td class="title-cell">${escapeHtml(book.title)}</td>
+          <td>
+            <span class="book-state ${book.state}">
+              ${book.state === 'available' ? '在馆' : '已借出'}
+            </span>
+          </td>
+          <td>${escapeHtml(book.author)}</td>
+          <td class="time-cell">${formatDate(book.createdAt)}</td>
+        </tr>
+      `).join('');
+    }
+
+    function formatDate(isoString) {
+      const date = new Date(isoString);
+      return date.toLocaleString('zh-CN', {
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    function clearFilters() {
+      currentFilter = 'all';
+      currentSearch = '';
+      searchBox.value = '';
+      filterBtns.forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.filter === 'all');
+      });
+      applyFiltersAndRender();
+    }
+
+    // Event listeners
+    filterBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        currentFilter = btn.dataset.filter;
+        filterBtns.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        applyFiltersAndRender();
+      });
+    });
+
+    searchBox.addEventListener('input', (e) => {
+      currentSearch = e.target.value;
+      applyFiltersAndRender();
+    });
+
+    sortHeaders.forEach(th => {
+      th.addEventListener('click', () => {
+        const col = th.dataset.sort;
+        if (sortColumn === col) {
+          sortDirection = sortDirection === 'asc' ? 'desc' : 'asc';
+        } else {
+          sortColumn = col;
+          sortDirection = 'desc';
+        }
+
+        sortHeaders.forEach(h => {
+          h.classList.remove('sorted-asc', 'sorted-desc');
+        });
+        th.classList.add(sortDirection === 'asc' ? 'sorted-asc' : 'sorted-desc');
+
+        applyFiltersAndRender();
+      });
+    });
+
+    refreshBtn.addEventListener('click', () => {
+      loadBooks();
+    });
+
+    // Set initial sort indicator
+    document.querySelector('[data-sort="createdAt"]').classList.add('sorted-desc');
+
+    // Load on page load
+    loadBooks();
+  </script>
+</body>
+</html>

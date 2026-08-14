@@ -122,6 +122,6 @@ export function listLLMLogs(limit = 50, conn: DatabaseSync = db): LLMLogRow[] {
     },
     provider: r.provider as "openai" | "local" | "multica",
     interactions: JSON.parse(r.interactions) as LLMInteraction[],
-    createdAt: r.created_at,
+    createdAt: r.created_at + 'Z', // SQLite datetime('now') returns UTC without Z suffix
   }));
 }
