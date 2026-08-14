@@ -49,6 +49,7 @@ app.get("/api/llm-logs", (req, res) => {
  * the shelf, same caveat as `/api/chat`. Keep it on loopback.
  */
 app.post("/api/tools/:tool", (req, res) => {
+  console.log(`[tools] ${req.method} ${req.path}`, JSON.stringify(req.body));
   const body = typeof req.body === "object" && req.body !== null ? req.body : {};
   const outcome = runTool({ ...body, tool: req.params.tool }, {
     listBooks,
