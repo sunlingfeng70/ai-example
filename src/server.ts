@@ -22,6 +22,14 @@ const multica = new MulticaBridge();
 app.use(express.static(publicDir));
 app.use(express.json());
 
+// API request logging middleware
+app.use("/api", (req, _res, next) => {
+  const timestamp = new Date().toISOString();
+  console.log(`[${timestamp}] ${req.method} ${req.path}`, 
+    req.method === "POST" ? JSON.stringify(req.body) : "");
+  next();
+});
+
 app.get("/api/books", (_req, res) => {
   res.json({ books: listBooks() });
 });
@@ -52,7 +60,6 @@ app.get("/api/llm-logs", (req, res) => {
  * the shelf, same caveat as `/api/chat`. Keep it on loopback.
  */
 app.post("/api/tools/:tool", (req, res) => {
-  console.log(`[tools] ${req.method} ${req.path}`, JSON.stringify(req.body));
   const body = typeof req.body === "object" && req.body !== null ? req.body : {};
   const outcome = runTool({ ...body, tool: req.params.tool }, {
     listBooks,
