@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cli-anything-ai-library"
+version = "0.1.0"
+description = "CLI-Anything harness for the AI Library HTTP server"
+requires-python = ">=3.10"
+dependencies = [
+  "click>=8.1,<9",
+  "requests>=2.31,<3",
+]
+
+[project.optional-dependencies]
+test = [
+  "pytest>=9",
+]
+
+[project.scripts]
+cli-anything-ai-library = "cli_anything.ai_library.ai_library_cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["cli_anything*"]
+namespaces = true
