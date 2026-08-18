@@ -1,5 +1,6 @@
 import { keywordSearcher, type SearchableBook, type SearchResult } from "./search.js";
-import type { Book, ToolResult } from "./db.js";
+import { TOOL_ERROR_CODES, type Book, type ToolResult } from "./db.js";
+import { isValidRequestId, REQUEST_ID_VALIDATION_MESSAGE } from "./request-id.js";
 
 /**
  * Tool surface exposed over HTTP so an external agent (Paperclip) can drive the
@@ -12,14 +13,27 @@ export type ToolName = "search" | "borrow" | "return" | "add";
 
 export interface ToolDeps {
   listBooks: () => Book[] | SearchableBook[];
-  borrowBook: (id: number) => ToolResult;
-  returnBook: (id: number) => ToolResult;
+  borrowBook: (id: number, requestId?: string) => ToolResult;
+  returnBook: (id: number, requestId?: string) => ToolResult;
   addBook: (input: { title: string; author: string; description: string; requestId?: string }) => ToolResult;
+  idempotency?: ToolIdempotencyStore;
+}
+
+export type IdempotencyLookup =
+  | { kind: "miss" }
+  | { kind: "conflict"; message: string }
+  | { kind: "replay"; result: ToolOutcome };
+
+export interface ToolIdempotencyStore {
+  lookup(tool: ToolName, requestId: string, request: unknown): IdempotencyLookup;
+  store(tool: ToolName, requestId: string, request: unknown, result: ToolOutcome): void;
 }
 
 export interface ToolOutcome {
   ok: boolean;
   message: string;
+  code?: string;
+  replayed?: boolean;
   changed?: boolean;
   bookId?: number;
   books?: SearchResult[];
@@ -42,9 +56,14 @@ function stripBrackets(raw: string): string {
   return raw.replace(/[《》"「」『』]/g, "").trim();
 }
 
-function matchByTitle(target: string, books: (Book | SearchableBook)[]): number | undefined {
+function matchByTitle(
+  target: string,
+  books: (Book | SearchableBook)[],
+  exactTitle: boolean
+): number | undefined {
   const exact = books.find((b) => b.title === target);
   if (exact) return exact.id;
+  if (exactTitle) return undefined;
   const partial = books.find((b) => b.title.includes(target) || target.includes(b.title));
   return partial?.id;
 }
@@ -62,11 +81,11 @@ function toSearchable(books: (Book | SearchableBook)[]): SearchableBook[] {
 
 function runSearch(query: string, deps: ToolDeps): ToolOutcome {
   if (!query.trim()) {
-    return { ok: false, message: "想找什么主题的书呢?请给一个关键词。" };
+    return { ok: false, code: TOOL_ERROR_CODES.VALIDATION_ERROR, message: "想找什么主题的书呢?请给一个关键词。" };
   }
   const hits = keywordSearcher.search(query, toSearchable(deps.listBooks()));
   if (hits.length === 0) {
-    return { ok: false, message: `没有找到和「${query}」相关的书。`, books: [] };
+    return { ok: false, code: TOOL_ERROR_CODES.NO_RESULTS, message: `没有找到和「${query}」相关的书。`, books: [] };
   }
   const list = hits
     .map((h, i) => `${i + 1}.《${h.title}》${h.author}(${h.state === "borrowed" ? "已借出" : "在馆"})`)
@@ -74,17 +93,74 @@ function runSearch(query: string, deps: ToolDeps): ToolOutcome {
   return { ok: true, message: `找到 ${hits.length} 本相关书籍:\n${list}`, books: hits };
 }
 
-function runLend(tool: "borrow" | "return", query: string, deps: ToolDeps): ToolOutcome {
+function normalizeOutcome(tool: Exclude<ToolName, "search">, outcome: ToolResult): ToolOutcome {
+  if (outcome.ok) {
+    return {
+      ok: true,
+      message: outcome.message,
+      replayed: outcome.replayed,
+      changed: outcome.changed,
+      bookId: outcome.bookId,
+      code: outcome.code,
+    };
+  }
+  const code = outcome.code ?? (tool === "add" ? TOOL_ERROR_CODES.VALIDATION_ERROR : TOOL_ERROR_CODES.BOOK_UNAVAILABLE);
+  return {
+    ok: false,
+    code,
+    message: outcome.message,
+    replayed: outcome.replayed,
+    changed: outcome.changed,
+    bookId: outcome.bookId,
+  };
+}
+
+function runMutationWithIdempotency(
+  tool: Exclude<ToolName, "search">,
+  requestId: string | undefined,
+  request: unknown,
+  deps: ToolDeps,
+  execute: () => ToolOutcome
+): ToolOutcome {
+  if (!requestId || !deps.idempotency) {
+    return execute();
+  }
+
+  const state = deps.idempotency.lookup(tool, requestId, request);
+  if (state.kind === "conflict") {
+    return { ok: false, code: TOOL_ERROR_CODES.REQUEST_ID_CONFLICT, message: state.message };
+  }
+  if (state.kind === "replay") {
+    return { ...state.result, replayed: true };
+  }
+
+  const result = execute();
+  deps.idempotency.store(tool, requestId, request, result);
+  return result;
+}
+
+function runLend(tool: "borrow" | "return", body: Record<string, unknown>, deps: ToolDeps): ToolOutcome {
+  const query = asString(body.query);
   const target = stripBrackets(query);
+  const exactTitle = body.exactTitle === true;
+  const requestId = asString(body.requestId) || undefined;
   if (!target) {
-    return { ok: false, message: `想${tool === "borrow" ? "借" : "还"}哪本书?请给出书名。` };
+    return { ok: false, code: TOOL_ERROR_CODES.VALIDATION_ERROR, message: `想${tool === "borrow" ? "借" : "还"}哪本书?请给出书名。` };
   }
-  const id = matchByTitle(target, deps.listBooks());
-  if (id === undefined) {
-    return { ok: false, message: `书架上没有找到「${target}」这本书。` };
-  }
-  const result = tool === "borrow" ? deps.borrowBook(id) : deps.returnBook(id);
-  return { ok: result.ok, message: result.message, changed: result.changed, bookId: result.bookId };
+  return runMutationWithIdempotency(
+    tool,
+    requestId,
+    { tool, query: target, exactTitle },
+    deps,
+    () => {
+      const id = matchByTitle(target, deps.listBooks(), exactTitle);
+      if (id === undefined) {
+        return { ok: false, code: TOOL_ERROR_CODES.BOOK_NOT_FOUND, message: `书架上没有找到「${target}」这本书。` };
+      }
+      const result = tool === "borrow" ? deps.borrowBook(id, requestId) : deps.returnBook(id, requestId);
+      return normalizeOutcome(tool, result);
+    }
+  );
 }
 
 function runAdd(body: Record<string, unknown>, deps: ToolDeps): ToolOutcome {
@@ -92,13 +168,21 @@ function runAdd(body: Record<string, unknown>, deps: ToolDeps): ToolOutcome {
   const author = asString(body.author).trim();
   const description = asString(body.description).trim();
   const requestId = asString(body.requestId);
-  if (!title) return { ok: false, message: "加书需要书名。" };
+  if (!title) return { ok: false, code: TOOL_ERROR_CODES.VALIDATION_ERROR, message: "加书需要书名。" };
   const missing = [!author && "作者", !description && "简介"].filter(Boolean);
   if (missing.length > 0) {
-    return { ok: false, message: `《${title}》还缺${missing.join("和")},补全后再加一次。` };
+    return { ok: false, code: TOOL_ERROR_CODES.VALIDATION_ERROR, message: `《${title}》还缺${missing.join("和")},补全后再加一次。` };
   }
-  const result = deps.addBook({ title, author, description, requestId: requestId || undefined });
-  return { ok: result.ok, message: result.message, changed: result.changed, bookId: result.bookId };
+  return runMutationWithIdempotency(
+    "add",
+    requestId || undefined,
+    { tool: "add", title, author, description },
+    deps,
+    () => {
+      const result = deps.addBook({ title, author, description, requestId: requestId || undefined });
+      return normalizeOutcome("add", result);
+    }
+  );
 }
 
 /**
@@ -108,14 +192,23 @@ function runAdd(body: Record<string, unknown>, deps: ToolDeps): ToolOutcome {
 export function runTool(raw: unknown, deps: ToolDeps): ToolOutcome {
   const body = asRecord(raw);
   if (!body) {
-    return { ok: false, message: "请求体必须是一个 JSON 对象。" };
+    return { ok: false, code: TOOL_ERROR_CODES.INVALID_REQUEST, message: "请求体必须是一个 JSON 对象。" };
   }
   const tool = asString(body.tool) as ToolName;
   if (!TOOL_NAMES.includes(tool)) {
-    return { ok: false, message: `不支持的工具:${asString(body.tool) || "(缺失)"}。` };
+    return { ok: false, code: TOOL_ERROR_CODES.INVALID_REQUEST, message: `不支持的工具:${asString(body.tool) || "(缺失)"}。` };
   }
   if (body.query !== undefined && typeof body.query !== "string") {
-    return { ok: false, message: "query 必须是字符串。" };
+    return { ok: false, code: TOOL_ERROR_CODES.INVALID_REQUEST, message: "query 必须是字符串。" };
+  }
+  if (body.exactTitle !== undefined && typeof body.exactTitle !== "boolean") {
+    return { ok: false, code: TOOL_ERROR_CODES.INVALID_REQUEST, message: "exactTitle 必须是布尔值。" };
+  }
+  if (body.requestId !== undefined && typeof body.requestId !== "string") {
+    return { ok: false, code: TOOL_ERROR_CODES.INVALID_REQUEST, message: "requestId 必须是字符串。" };
+  }
+  if (typeof body.requestId === "string" && !isValidRequestId(body.requestId)) {
+    return { ok: false, code: TOOL_ERROR_CODES.INVALID_REQUEST, message: REQUEST_ID_VALIDATION_MESSAGE };
   }
   const query = asString(body.query);
   switch (tool) {
@@ -123,7 +216,7 @@ export function runTool(raw: unknown, deps: ToolDeps): ToolOutcome {
       return runSearch(query, deps);
     case "borrow":
     case "return":
-      return runLend(tool, query, deps);
+      return runLend(tool, body, deps);
     case "add":
       return runAdd(body, deps);
   }
