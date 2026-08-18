@@ -208,6 +208,14 @@
                   "query": {
                     "type": "string",
                     "description": "Book title (with or without Chinese brackets)"
+                  },
+                  "exactTitle": {
+                    "type": "boolean",
+                    "description": "When true, require exact title equality instead of the default loose matching"
+                  },
+                  "requestId": {
+                    "type": "string",
+                    "description": "Optional idempotency key for replaying a completed borrow request"
                   }
                 }
               }
@@ -259,6 +267,14 @@
                   "query": {
                     "type": "string",
                     "description": "Book title (with or without Chinese brackets)"
+                  },
+                  "exactTitle": {
+                    "type": "boolean",
+                    "description": "When true, require exact title equality instead of the default loose matching"
+                  },
+                  "requestId": {
+                    "type": "string",
+                    "description": "Optional idempotency key for replaying a completed return request"
                   }
                 }
               }
@@ -318,6 +334,10 @@
                   "description": {
                     "type": "string",
                     "description": "Book description"
+                  },
+                  "requestId": {
+                    "type": "string",
+                    "description": "Optional idempotency key for replaying a completed add request"
                   }
                 }
               }
@@ -364,6 +384,10 @@
                   "message": {
                     "type": "string",
                     "description": "User message in natural language"
+                  },
+                  "requestId": {
+                    "type": "string",
+                    "description": "Optional idempotency key for replaying a completed chat response"
                   }
                 }
               }
@@ -388,23 +412,30 @@
             }
           },
           "400": {
-            "description": "Invalid request (empty message)",
+            "description": "Invalid request or requestId conflict",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "required": ["reply"],
-                  "properties": {
-                    "reply": {
+                  "oneOf": [
+                    {
                       "type": "object",
-                      "required": ["message"],
+                      "required": ["reply"],
                       "properties": {
-                        "message": {
-                          "type": "string"
+                        "reply": {
+                          "type": "object",
+                          "required": ["message"],
+                          "properties": {
+                            "message": {
+                              "type": "string"
+                            }
+                          }
                         }
                       }
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
                     }
-                  }
+                  ]
                 }
               }
             }
@@ -488,6 +519,11 @@
           "ok": {
             "type": "boolean"
           },
+          "code": {
+            "type": "string",
+            "enum": ["NO_RESULTS", "VALIDATION_ERROR", "INVALID_REQUEST"],
+            "description": "Structured error code when ok is false"
+          },
           "message": {
             "type": "string"
           },
@@ -506,8 +542,17 @@
           "ok": {
             "type": "boolean"
           },
+          "code": {
+            "type": "string",
+            "enum": ["BOOK_NOT_FOUND", "BOOK_UNAVAILABLE", "VALIDATION_ERROR", "INVALID_REQUEST", "REQUEST_ID_CONFLICT"],
+            "description": "Structured business or validation error code when ok is false"
+          },
           "message": {
             "type": "string"
+          },
+          "replayed": {
+            "type": "boolean",
+            "description": "True when this result was replayed from a completed prior request"
           },
           "changed": {
             "type": "boolean",
@@ -521,13 +566,31 @@
       },
       "ToolError": {
         "type": "object",
-        "required": ["ok", "message"],
+        "required": ["ok", "code", "message"],
         "properties": {
           "ok": {
             "type": "boolean",
             "enum": [false]
           },
+          "code": {
+            "type": "string",
+            "enum": ["NO_RESULTS", "BOOK_NOT_FOUND", "BOOK_UNAVAILABLE", "VALIDATION_ERROR", "INVALID_REQUEST", "REQUEST_ID_CONFLICT"],
+            "description": "Stable server-owned tool error code"
+          },
           "message": {
+            "type": "string"
+          }
+        }
+      },
+      "ChatIntent": {
+        "type": "object",
+        "required": ["tool", "query"],
+        "properties": {
+          "tool": {
+            "type": "string",
+            "enum": ["search", "borrow", "return", "add"]
+          },
+          "query": {
             "type": "string"
           }
         }
@@ -541,8 +604,14 @@
             "description": "Agent response"
           },
           "intent": {
-            "type": "string",
-            "enum": ["search", "borrow", "return", "add", "info"],
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ChatIntent"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "description": "Detected user intent"
           },
           "agent": {
@@ -561,6 +630,29 @@
           "logId": {
             "type": "integer",
             "description": "LLM log entry ID"
+          },
+          "replayed": {
+            "type": "boolean",
+            "description": "True when this reply was replayed from a completed prior request"
+          }
+        }
+      },
+      "ErrorEnvelope": {
+        "type": "object",
+        "required": ["error"],
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": ["code", "message"],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": ["INVALID_REQUEST", "REQUEST_ID_CONFLICT", "INTERNAL_ERROR"]
+              },
+              "message": {
+                "type": "string"
+              }
+            }
           }
         }
       },
