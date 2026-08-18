@@ -22,7 +22,8 @@ export interface Book {
 const dataDir = join(dirname(fileURLToPath(import.meta.url)), "..", "data");
 mkdirSync(dataDir, { recursive: true });
 
-const dbPath = join(dataDir, "library.db");
+const dbPath = process.env.AI_LIBRARY_DB_PATH ?? join(dataDir, "library.db");
+mkdirSync(dirname(dbPath), { recursive: true });
 export const db = new DatabaseSync(dbPath);
 
 db.exec(`
@@ -39,11 +40,18 @@ db.exec(`
   CREATE TABLE IF NOT EXISTS idempotency_keys (
     request_id TEXT PRIMARY KEY,
     tool TEXT NOT NULL,
-    book_id INTEGER,
+    request_json TEXT NOT NULL DEFAULT '{}',
     result_json TEXT NOT NULL,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
 `);
+
+const idempotencyColumns = db.prepare("PRAGMA table_info(idempotency_keys)").all() as {
+  name: string;
+}[];
+if (!idempotencyColumns.some((column) => column.name === "request_json")) {
+  db.exec("ALTER TABLE idempotency_keys ADD COLUMN request_json TEXT NOT NULL DEFAULT '{}'");
+}
 
 function rowToBook(row: {
   id: number;
@@ -86,10 +94,21 @@ export function seedIfEmpty(seeds: { title: string; author: string; description:
 export interface ToolResult {
   ok: boolean;
   message: string;
+  code?: string;
+  replayed?: boolean;
   /** Set when the tool actually changed a book's state. */
   changed?: boolean;
   bookId?: number;
 }
+
+export const TOOL_ERROR_CODES = {
+  INVALID_REQUEST: "INVALID_REQUEST",
+  VALIDATION_ERROR: "VALIDATION_ERROR",
+  BOOK_NOT_FOUND: "BOOK_NOT_FOUND",
+  BOOK_UNAVAILABLE: "BOOK_UNAVAILABLE",
+  NO_RESULTS: "NO_RESULTS",
+  REQUEST_ID_CONFLICT: "REQUEST_ID_CONFLICT",
+} as const;
 
 function findBookById(id: number): Book | undefined {
   const row = db.prepare("SELECT * FROM books WHERE id = ?").get(id) as
@@ -104,9 +123,9 @@ function transition(id: number, to: BookState): void {
 
 export function borrowBook(id: number): ToolResult {
   const book = findBookById(id);
-  if (!book) return { ok: false, message: "没有找到这本书。" };
+  if (!book) return { ok: false, code: TOOL_ERROR_CODES.BOOK_NOT_FOUND, message: "没有找到这本书。" };
   if (book.state === "borrowed") {
-    return { ok: false, message: `《${book.title}》已经被借出了。` };
+    return { ok: false, code: TOOL_ERROR_CODES.BOOK_UNAVAILABLE, message: `《${book.title}》已经被借出了。` };
   }
   transition(id, "borrowed");
   return { ok: true, changed: true, bookId: id, message: `已帮你借出《${book.title}》,记得按时归还。` };
@@ -114,37 +133,137 @@ export function borrowBook(id: number): ToolResult {
 
 export function returnBook(id: number): ToolResult {
   const book = findBookById(id);
-  if (!book) return { ok: false, message: "没有找到这本书。" };
+  if (!book) return { ok: false, code: TOOL_ERROR_CODES.BOOK_NOT_FOUND, message: "没有找到这本书。" };
   if (book.state === "available") {
-    return { ok: false, message: `《${book.title}》本来就在馆,不需要归还。` };
+    return { ok: false, code: TOOL_ERROR_CODES.BOOK_UNAVAILABLE, message: `《${book.title}》本来就在馆,不需要归还。` };
   }
   transition(id, "available");
   return { ok: true, changed: true, bookId: id, message: `《${book.title}》已归还入库。` };
 }
 
 export function addBook(input: { title: string; author: string; description: string; tags?: string; requestId?: string }): ToolResult {
-  if (!input.title.trim()) return { ok: false, message: "加书需要书名。" };
-  if (!input.author.trim()) return { ok: false, message: "加书需要作者。" };
-  
-  // Check idempotency key if provided
-  if (input.requestId) {
-    const cached = db.prepare("SELECT result_json FROM idempotency_keys WHERE request_id = ?").get(input.requestId) as { result_json: string } | undefined;
-    if (cached) {
-      return JSON.parse(cached.result_json) as ToolResult;
-    }
-  }
-  
+  if (!input.title.trim()) return { ok: false, code: TOOL_ERROR_CODES.VALIDATION_ERROR, message: "加书需要书名。" };
+  if (!input.author.trim()) return { ok: false, code: TOOL_ERROR_CODES.VALIDATION_ERROR, message: "加书需要作者。" };
+
   const result = db
     .prepare("INSERT INTO books (title, author, description, tags) VALUES (?, ?, ?, ?)")
     .run(input.title.trim(), input.author.trim(), input.description.trim(), input.tags ?? "");
   const bookId = Number(result.lastInsertRowid);
   const outcome: ToolResult = { ok: true, changed: true, bookId, message: `已把《${input.title.trim()}》加入书架。` };
-  
-  // Store idempotency key
-  if (input.requestId) {
-    db.prepare("INSERT INTO idempotency_keys (request_id, tool, book_id, result_json) VALUES (?, ?, ?, ?)")
-      .run(input.requestId, "add", bookId, JSON.stringify(outcome));
-  }
-  
   return outcome;
+}
+
+interface IdempotencyRow {
+  request_json: string;
+  result_json: string;
+}
+
+export function requestIdConflictMessage(tool: string, requestId: string): string {
+  return `requestId ${requestId} already belongs to a different ${tool} request.`;
+}
+
+function conflictResult(tool: string, requestId: string): ToolResult {
+  return {
+    ok: false,
+    code: TOOL_ERROR_CODES.REQUEST_ID_CONFLICT,
+    message: requestIdConflictMessage(tool, requestId),
+  };
+}
+
+function readIdempotencyRow(requestId: string): IdempotencyRow | undefined {
+  const row = db.prepare("SELECT request_json, result_json FROM idempotency_keys WHERE request_id = ?").get(requestId) as
+    | IdempotencyRow
+    | undefined;
+  return row;
+}
+
+function writeIdempotencyRow(requestId: string, tool: string, requestJson: string, resultJson: string): void {
+  db.prepare(
+    "INSERT INTO idempotency_keys (request_id, tool, request_json, result_json) VALUES (?, ?, ?, ?)"
+  ).run(requestId, tool, requestJson, resultJson);
+}
+
+function replayResult<T extends ToolResult>(resultJson: string): T {
+  return { ...(JSON.parse(resultJson) as T), replayed: true };
+}
+
+export type IdempotencyCheck<T> =
+  | { kind: "miss" }
+  | { kind: "conflict"; message: string }
+  | { kind: "replay"; result: T };
+
+export function checkIdempotency<T>(
+  requestId: string | undefined,
+  tool: string,
+  request: unknown
+): IdempotencyCheck<T> {
+  if (!requestId) {
+    return { kind: "miss" };
+  }
+  const requestJson = JSON.stringify(request);
+  const cached = readIdempotencyRow(requestId);
+  if (!cached) {
+    return { kind: "miss" };
+  }
+  if (cached.request_json !== requestJson) {
+    return { kind: "conflict", message: requestIdConflictMessage(tool, requestId) };
+  }
+  return { kind: "replay", result: JSON.parse(cached.result_json) as T };
+}
+
+export function storeIdempotencyResult(
+  requestId: string | undefined,
+  tool: string,
+  request: unknown,
+  result: unknown
+): void {
+  if (!requestId) {
+    return;
+  }
+  writeIdempotencyRow(requestId, tool, JSON.stringify(request), JSON.stringify(result));
+}
+
+function runIdempotent<T extends ToolResult>(
+  requestId: string | undefined,
+  tool: string,
+  request: unknown,
+  execute: () => T
+): T {
+  const state = checkIdempotency<T>(requestId, tool, request);
+  if (state.kind === "conflict") {
+    return conflictResult(tool, requestId as string) as T;
+  }
+  if (state.kind === "replay") {
+    return { ...state.result, replayed: true };
+  }
+  const result = execute();
+  storeIdempotencyResult(requestId, tool, request, result);
+  return result;
+}
+
+export function withIdempotency<T extends ToolResult>(
+  requestId: string | undefined,
+  tool: string,
+  request: unknown,
+  execute: () => T
+): T {
+  return runIdempotent(requestId, tool, request, execute);
+}
+
+export async function withIdempotencyAsync<T extends ToolResult>(
+  requestId: string | undefined,
+  tool: string,
+  request: unknown,
+  execute: () => Promise<T>
+): Promise<T> {
+  const state = checkIdempotency<T>(requestId, tool, request);
+  if (state.kind === "conflict") {
+    return conflictResult(tool, requestId as string) as T;
+  }
+  if (state.kind === "replay") {
+    return { ...state.result, replayed: true };
+  }
+  const result = await execute();
+  storeIdempotencyResult(requestId, tool, request, result);
+  return result;
 }
