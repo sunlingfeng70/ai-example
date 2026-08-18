@@ -23,7 +23,7 @@ AI:  已帮你借出《深度学习》,记得按时归还。   ← 右侧书架�
 ```bash
 npm install
 npm run dev          # 开发模式,文件改动自动重启
-# 打开 http://localhost:3000
+# 打开 http://localhost:3100
 ```
 
 首次启动会自动把种子书目(20 本)写入 `data/library.db`,之后重启数据保留。
@@ -106,12 +106,56 @@ API:
 
 `search.ts` 里的 `makeSearcher` 是给真实 embedding 检索留的插槽,目前恒定返回关键词打分器。
 
+## Agent CLI
+
+除了 Web 聊天界面,仓库还提供一个符合 CLI-Anything 形态的 Python harness:`cli-anything-ai-library`。它是运行中 Express 服务的 HTTP 客户,不会直接读取 SQLite,也不会启动 Node 服务。它适合外部 Agent 用稳定命令调用 Catalog,而 Web、Multica 与 CLI 共用同一套服务端业务规则。
+
+需要 **Python ≥ 3.10**。开发环境可用 editable 安装:
+
+```bash
+python3.12 -m pip install -e './agent-harness[test]'
+# 或使用 uv 避免修改系统 Python
+uv run --project agent-harness --extra test cli-anything-ai-library --help
+```
+
+先启动服务,再调用命令:
+
+```bash
+npm start
+
+cli-anything-ai-library search "认知心理学"
+cli-anything-ai-library borrow "百年孤独"
+cli-anything-ai-library return "百年孤独"
+cli-anything-ai-library add \
+  --title "局外人" \
+  --author "加缪" \
+  --description "荒诞主义小说"
+cli-anything-ai-library chat "推荐一本讲认知心理学的书"
+```
+
+CLI 的服务地址优先级是:`--base-url` > `AI_LIBRARY_URL` > `http://127.0.0.1:3100`。例如连接另一个本地端口:
+
+```bash
+cli-anything-ai-library --base-url http://127.0.0.1:3200 search "人工智能"
+```
+
+### Agent 调用契约
+
+- 默认输出为单个 JSON 信封;`--human` 时只输出服务端自然语言 message。
+- 成功退出码为 `0`;明确的业务/参数失败为 `2`;服务不可达、超时或协议错误为 `3`。
+- `borrow`、`return`、`add`、`chat` 会自动生成 `requestId`,也可显式传入 `--request-id`。用相同 ID 重发相同请求会返回首次终态结果并带 `replayed: true`;同一 ID 携带不同请求会得到 `REQUEST_ID_CONFLICT`。
+- `borrow` 与 `return` 只接受完整 Book 标题,避免部分标题误操作。对模糊需求先用 `search` 或 `chat`。
+- CLI 不会自动重试写操作。遇到退出码 `3` 时,调用方应在确认需要重试后使用相同 `--request-id` 重放。
+
+详细的 Agent 使用指引见 [`agent-harness/cli_anything/ai_library/SKILL.md`](agent-harness/cli_anything/ai_library/SKILL.md)。
+
 ## 设计取舍
 
-两条关键决策记录在 `docs/adr/`:
+关键决策记录在 `docs/adr/`，其中包括:
 
 - **[ADR-0001](docs/adr/0001-ai-native-living-surface.md)** — 对话是唯一主操作面,借阅逻辑以"工具"形式暴露,AI 层可插拔。本地规则和真实模型共用同一套工具,所以业务逻辑在两种模式下完全一致。
 - **[ADR-0002](docs/adr/0002-simple-scope-seed-data-sqlite.md)** — 种子书目 + 手动添加,单文件 SQLite 持久化,借阅状态机保持最小。
+- **[ADR-0008](docs/adr/0008-server-backed-agent-cli.md)** — Agent CLI 通过 HTTP 调用服务端,使用 JSON、退出码、严格书名匹配与 request ID 回放保证自动化调用安全。
 
 领域词汇表在 [CONTEXT.md](CONTEXT.md),是命名的唯一依据——比如统一用 Borrow 而不是 Checkout,用 Catalog 而不是 Inventory。改代码或写 issue 时以它为准。
 
