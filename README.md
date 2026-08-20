@@ -84,25 +84,38 @@ npm run dev
 
 ```
 src/
-  server.ts       Express 服务 + 三个 API 端点
+  server.ts       Express 路由、请求日志、Chat 回放与 HTTP API 组合
   chat.ts         对话编排:解析意图 → 执行工具 → 组装回复
+  tools.ts        Tool Surface 的输入校验、书名匹配与幂等回放
+  db.ts           SQLite 持久化、借还状态机与 request ID 存储
   interpreter.ts  本地规则意图解析(无 key 时的兜底)
   llm.ts          OpenAI 兼容的 LLM provider,负责意图路由
+  llm-log.ts      LLM 与 Multica 调用留痕
+  multica.ts      外部 Multica Agent 的 Bridge
+  agents.ts       circulation/reference/librarian 三个 Agent 的职责与口吻
   search.ts       语义检索(当前为关键词打分实现,预留 embedding 接口)
-  db.ts           SQLite 持久化 + 借还状态机
   catalog.ts      种子书目
-public/           前端:书架 + 聊天面板(原生 HTML/CSS/JS,无框架)
+public/           Web 前端、Catalog Overview、OpenAPI JSON 与 Swagger UI
+agent-harness/    CLI-Anything Python harness、Agent SKILL 与黑盒测试
 ```
 
-API:
+HTTP API:
 
-| 端点 | 说明 |
+| 端点 / 页面 | 说明 |
 | --- | --- |
-| `GET /api/books` | 列出全部书目 |
-| `GET /api/status` | 是否配置了真实模型 |
-| `POST /api/chat` | 发一条自然语言消息,返回回复和状态变更信息 |
+| `GET /api/books` | 列出完整 Catalog |
+| `GET /api/status` | 查询 LLM 是否已配置 |
+| `GET /api/llm-logs` | 查询 LLM 与 Multica 的交互记录 |
+| `GET /api/openapi.json` | 获取 OpenAPI 3.1 规范 |
+| `GET /api-docs.html` | 打开 Swagger UI 文档页 |
+| `GET /admin.html` | 打开只读 Catalog Overview 页面 |
+| `POST /api/tools/search` | 按主题或关键词搜索 Book |
+| `POST /api/tools/borrow` | 借出 Book;可传 `exactTitle` 与 `requestId` |
+| `POST /api/tools/return` | 归还 Book;可传 `exactTitle` 与 `requestId` |
+| `POST /api/tools/add` | 加入 Book;可传 `requestId` |
+| `POST /api/chat` | 发送自然语言消息;可传 `requestId` 以安全回放已完成请求 |
 
-一条消息的完整路径:`POST /api/chat` → `resolveIntent`(LLM 优先,失败退回本地规则)→ `executeIntent` 派发到具体工具 → 工具改数据库并返回结果 → 配置了 LLM 时由 `llm.reply` 根据执行结果生成最终回复(失败退回本地模板)→ 前端拿到 `changed` 和 `bookId` 后刷新书架并高亮那本书。
+一条消息的完整路径:`POST /api/chat` → `resolveIntent`(LLM 优先,失败退回本地规则)→ 按工具映射到对应 Agent → 必要时通过 Multica Bridge 执行,否则在进程内执行工具 → 记录 LLM/Bridge 留痕 → 返回回复、状态变更和 `logId`。带相同 `requestId` 的已完成 Chat 请求会直接回放首次终态结果,不重复执行工具或调用模型。
 
 `search.ts` 里的 `makeSearcher` 是给真实 embedding 检索留的插槽,目前恒定返回关键词打分器。
 

@@ -5,6 +5,7 @@ data/library.db-journal
 logs/
 *.log
 .DS_Store
+.playwright-mcp/
 llm.config.json
 __pycache__/
 .pytest_cache/
