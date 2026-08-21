@@ -120,6 +120,23 @@ function renderInteraction(interaction) {
   `.trim();
 }
 
+function renderHits(books) {
+  if (!books) return "";
+  if (books.length === 0) {
+    return `<p class="log-meta">命中书目:无</p>`;
+  }
+  const items = books
+    .map(
+      (b) =>
+        `<li>《${escapeHtml(b.title)}》${escapeHtml(b.author)}(${b.state === "borrowed" ? "已借出" : "在馆"})</li>`
+    )
+    .join("");
+  return `
+    <p class="log-meta">命中书目(${books.length}):</p>
+    <ul class="log-hits">${items}</ul>
+  `.trim();
+}
+
 function logDetails(log) {
   const calls = log.interactions.length
     ? log.interactions.map(renderInteraction).join("\n")
@@ -130,6 +147,7 @@ function logDetails(log) {
       <p class="log-title">${intentChain(log)}</p>
       <p class="log-meta">${escapeHtml(log.message)} · ${providerBadge} · ${escapeHtml(log.createdAt)}</p>
       <p class="log-meta">结果:${escapeHtml(log.result.message)}</p>
+      ${renderHits(log.result.books)}
       ${calls}
     </div>
   `;

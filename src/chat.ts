@@ -1,6 +1,6 @@
 import { addBook, borrowBook, returnBook, type ToolResult } from "./db.js";
 import { parseIntent, detectFindThenLend, type Intent } from "./interpreter.js";
-import { keywordSearcher, type SearchableBook } from "./search.js";
+import { keywordSearcher, type SearchableBook, type SearchResult } from "./search.js";
 import { agentForTool, trimContext, trimToCirculationView, type AgentName } from "./agents.js";
 import type { ILLMProvider } from "./llm.js";
 
@@ -12,6 +12,8 @@ export interface ChatReply {
   intent?: Intent | null;
   /** The agent that handled it; populated for logging (ADR-0005). */
   agent?: AgentName;
+  /** Ranked hits a search returned; populated for logging (ADR-0005). */
+  books?: SearchResult[];
 }
 
 interface LendableBook {
@@ -55,19 +57,19 @@ function runLendTool(intent: Intent, books: SearchableBook[], deps: ChatDeps): T
   return intent.tool === "borrow" ? deps.borrowBook(id) : deps.returnBook(id);
 }
 
-function runSearchTool(intent: Intent, books: SearchableBook[]): ToolResult {
+function runSearchTool(intent: Intent, books: SearchableBook[]): ToolResult & { books?: SearchResult[] } {
   const query = intent.query;
   if (!query) {
     return { ok: false, message: "想找什么主题的书呢?告诉我一个关键词,比如「认知」。" };
   }
   const hits = keywordSearcher.search(query, books);
   if (hits.length === 0) {
-    return { ok: false, message: `没有找到和「${query}」相关的书。` };
+    return { ok: false, message: `没有找到和「${query}」相关的书。`, books: [] };
   }
   const list = hits
     .map((h, i) => `${i + 1}.《${h.title}》${h.author}(${h.state === "borrowed" ? "已借出" : "在馆"})`)
     .join("\n");
-  return { ok: true, message: `为你找到 ${hits.length} 本相关书籍:\n${list}` };
+  return { ok: true, message: `为你找到 ${hits.length} 本相关书籍:\n${list}`, books: hits };
 }
 
 function parseAddQuery(query: string): { title: string; author: string; description: string } {
@@ -130,12 +132,18 @@ export function executeIntent(
       agent,
     };
   }
-  const result =
-    intent.tool === "search"
-      ? runSearchTool(intent, books)
-      : intent.tool === "add"
-        ? runAddTool(intent, deps)
-        : runLendTool(intent, books, deps);
+  if (intent.tool === "search") {
+    const result = runSearchTool(intent, books);
+    return {
+      message: result.message,
+      changed: result.changed,
+      bookId: result.bookId,
+      intent,
+      agent,
+      books: result.books,
+    };
+  }
+  const result = intent.tool === "add" ? runAddTool(intent, deps) : runLendTool(intent, books, deps);
   return {
     message: result.message,
     changed: result.changed,
@@ -151,7 +159,7 @@ function runFindThenLend(raw: string, books: SearchableBook[], deps: ChatDeps): 
   const intent: Intent = { tool: seq.lend, query: seq.find };
   const hits = keywordSearcher.search(seq.find, books);
   if (hits.length === 0) {
-    return { message: `没找到和「${seq.find}」相关的书,暂时没法帮你${seq.lend === "borrow" ? "借" : "还"}。`, intent, agent: "circulation" };
+    return { message: `没找到和「${seq.find}」相关的书,暂时没法帮你${seq.lend === "borrow" ? "借" : "还"}。`, intent, agent: "circulation", books: [] };
   }
   const book = hits[0];
   const result =
@@ -162,6 +170,7 @@ function runFindThenLend(raw: string, books: SearchableBook[], deps: ChatDeps): 
     bookId: result.bookId,
     intent,
     agent: "circulation",
+    books: hits,
   };
 }
 

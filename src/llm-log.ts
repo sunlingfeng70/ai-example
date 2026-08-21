@@ -2,6 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { db } from "./db.js";
 import type { ToolName } from "./interpreter.js";
 import type { AgentName } from "./agents.js";
+import type { SearchResult } from "./search.js";
 
 /**
  * One model round-trip. An entry carries two: the decide phase (intent
@@ -27,7 +28,14 @@ export interface LLMLogEntry {
   agent: AgentName;
   /** Null means the message was unrecognized chat. */
   intent: { tool: ToolName; query: string } | null;
-  result: { message: string; changed?: boolean; bookId?: number };
+  result: {
+    message: string;
+    changed?: boolean;
+    bookId?: number;
+    /** Ranked hits the query returned. Empty array means it matched nothing;
+     *  undefined means the tool does not search at all. */
+    books?: SearchResult[];
+  };
   provider: "openai" | "local" | "multica";
   /** Empty when the message was handled entirely by local rules. */
   interactions: LLMInteraction[];
@@ -52,11 +60,17 @@ function ensureLogTable(conn: DatabaseSync): void {
       result_message TEXT NOT NULL,
       result_changed INTEGER NOT NULL DEFAULT 0,
       result_book_id INTEGER,
+      result_books TEXT,
       provider TEXT NOT NULL,
       interactions TEXT NOT NULL DEFAULT '[]',
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
   `);
+  // CREATE TABLE IF NOT EXISTS no-ops on pre-existing databases, so add the column separately.
+  const columns = conn.prepare("PRAGMA table_info(llm_logs)").all() as { name: string }[];
+  if (!columns.some((column) => column.name === "result_books")) {
+    conn.exec("ALTER TABLE llm_logs ADD COLUMN result_books TEXT");
+  }
 }
 
 ensureLogTable(db);
@@ -66,8 +80,8 @@ export function recordLLMLog(entry: LLMLogEntry, conn: DatabaseSync = db): numbe
   const result = conn
     .prepare(
       `INSERT INTO llm_logs
-         (message, agent, intent_tool, intent_query, result_message, result_changed, result_book_id, provider, interactions)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         (message, agent, intent_tool, intent_query, result_message, result_changed, result_book_id, result_books, provider, interactions)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .run(
       entry.message,
@@ -77,6 +91,7 @@ export function recordLLMLog(entry: LLMLogEntry, conn: DatabaseSync = db): numbe
       entry.result.message,
       entry.result.changed ? 1 : 0,
       entry.result.bookId ?? null,
+      entry.result.books ? JSON.stringify(entry.result.books) : null,
       entry.provider,
       JSON.stringify(entry.interactions)
     );
@@ -103,6 +118,7 @@ export function listLLMLogs(limit = 50, conn: DatabaseSync = db): LLMLogRow[] {
     result_message: string;
     result_changed: number;
     result_book_id: number | null;
+    result_books: string | null;
     provider: string;
     interactions: string;
     created_at: string;
@@ -119,6 +135,7 @@ export function listLLMLogs(limit = 50, conn: DatabaseSync = db): LLMLogRow[] {
       message: r.result_message,
       changed: r.result_changed === 1,
       bookId: r.result_book_id ?? undefined,
+      books: r.result_books ? (JSON.parse(r.result_books) as SearchResult[]) : undefined,
     },
     provider: r.provider as "openai" | "local" | "multica",
     interactions: JSON.parse(r.interactions) as LLMInteraction[],

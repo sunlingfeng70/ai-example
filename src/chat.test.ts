@@ -35,6 +35,24 @@ describe("handleChat", () => {
     expect(reply.changed).toBeUndefined();
   });
 
+  it("carries the ranked search hits alongside the prose reply", () => {
+    const reply = handleChat("推荐讲小说的书", makeBooks(), makeDeps());
+    expect(reply.books).toEqual([
+      { id: 1, title: "百年孤独", author: "a", state: "available" },
+      { id: 2, title: "活着", author: "b", state: "borrowed" },
+    ]);
+  });
+
+  it("reports an empty hit list when a search matches nothing", () => {
+    const reply = handleChat("推荐讲量子编织的书", makeBooks(), makeDeps());
+    expect(reply.books).toEqual([]);
+  });
+
+  it("leaves hits undefined for tools that do not search", () => {
+    const reply = handleChat("借百年孤独", makeBooks(), makeDeps());
+    expect(reply.books).toBeUndefined();
+  });
+
   it("answers add-book by parsing and delegating to the injected addBook", () => {
     let captured;
     const deps = makeDeps({

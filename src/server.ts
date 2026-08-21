@@ -383,7 +383,7 @@ export function createApp(options: CreateAppOptions = {}): express.Express {
           message,
           agent: reply.agent ?? "librarian",
           intent: reply.intent ?? null,
-          result: { message: reply.message, changed: reply.changed, bookId: reply.bookId },
+          result: { message: reply.message, changed: reply.changed, bookId: reply.bookId, books: reply.books },
           provider: provider.configured ? "openai" : "local",
           interactions: provider.interactions,
         });
